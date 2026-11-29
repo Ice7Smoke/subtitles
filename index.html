@@ -329,7 +329,7 @@ function frame(){
     const ai=segAt(video.currentTime);
     if(ai!==lastActive){document.querySelectorAll('.seg.on').forEach(e=>e.classList.remove('on'));
       const el=document.querySelector(`.seg[data-i="${ai}"]`);
-      if(el){el.classList.add('on');if(!video.paused&&!document.activeElement.closest?.('#list'))el.scrollIntoView({block:'nearest'})}
+      if(el){el.classList.add('on');if(!MOBILE&&!video.paused&&!document.activeElement.closest?.('#list'))el.scrollIntoView({block:'nearest'})}
       lastActive=ai}
   }}catch(err){}
 }
@@ -366,7 +366,7 @@ const toggle=async()=>{
   setTimeout(()=>{if(!video.paused&&video.currentTime===t)status(`Відео не рухається (готовність ${video.readyState}, звук ${sharedCtx?sharedCtx.state:'—'}${srcNode?', WebAudio':''}). Надішли цей текст розробнику.`)},3000);
 };
 $('#play').onclick=toggle; video.onclick=toggle;
-const showPlayer=()=>{const r=$('#stage').getBoundingClientRect();if(r.top<56||r.bottom>innerHeight)$('#stage').scrollIntoView({behavior:'smooth',block:'start'})};
+const showPlayer=()=>{const r=$('#stage').getBoundingClientRect();if(r.top<56||r.bottom>innerHeight)$('#stage').scrollIntoView({block:'start'})};
 $('#previewBtn').onclick=()=>{if(!video.src)return;video.pause();video.currentTime=0;showPlayer();toggle()};
 $('#seek').oninput=e=>{dragging=true;video.currentTime=+e.target.value};
 ['pointerdown','touchstart','mousedown'].forEach(ev=>$('#seek').addEventListener(ev,()=>dragging=true,{passive:true}));
