@@ -546,6 +546,7 @@ function cutPoints(a,sr=16000,max=28){
 const rms=a=>{let e=0;for(let i=0;i<a.length;i+=8)e+=a[i]*a[i];return Math.sqrt(e/(a.length/8))};
 
 /* ---------- cloud recognition (Groq, Whisper large-v3) ---------- */
+let lastGroq='';
 const LANG={ukrainian:'uk',english:'en',polish:'pl',german:'de',russian:'ru'};
 function wav16(a){
   const b=new ArrayBuffer(44+a.length*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
@@ -557,7 +558,7 @@ function wav16(a){
 async function groqRun(audio,lang,key,onp){
   const pts=cutPoints(audio,16000,600),n=pts.length-1,raw=[];
   for(let i=0;i<n;i++){
-    onp(i,n);const piece=audio.subarray(pts[i],pts[i+1]),off=pts[i]/16000;if(rms(piece)<.004)continue;
+    onp(i,n);const piece=audio.subarray(pts[i],pts[i+1]),off=pts[i]/16000;if(!(rms(piece)>=.0005))continue;
     let r;
     for(let tries=0;;tries++){
       const fd=new FormData();fd.append('file',wav16(piece),'audio.wav');fd.append('model','whisper-large-v3');
@@ -570,9 +571,10 @@ async function groqRun(audio,lang,key,onp){
     }
     if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(_){}
       throw new Error(r.status===401?'ключ Groq неправильний — скопіюй його ще раз.':'Groq відповів: '+(m||r.status))}
-    const j=await r.json(),words=j.words||[];
+    const j=await r.json(),words=j.words||[];lastGroq+=(j.text||'')+' ';
+    if(!(j.segments||[]).length&&(j.text||'').trim())j.segments=[{start:0,end:piece.length/16000,text:j.text}];
     (j.segments||[]).forEach(sg=>{
-      const tx=(sg.text||'').trim();if(!tx||sg.no_speech_prob>.9)return;
+      const tx=(sg.text||'').trim();if(!tx||(sg.no_speech_prob>.95&&sg.avg_logprob<-1))return;
       const toks=tx.split(/\s+/),ws=words.filter(w=>w.start>=sg.start-.05&&w.start<sg.end);
       if(ws.length===toks.length)toks.forEach((t,k)=>raw.push({s:ws[k].start+off,e:Math.max(ws[k].end,ws[k].start+.05)+off,text:t}));
       else raw.push({s:sg.start+off,e:Math.max(sg.end,sg.start+.3)+off,text:tx});
@@ -592,17 +594,26 @@ $('#asrBtn').onclick=async()=>{
   if(engine==='cloud'&&!key){status('Спершу встав ключ Groq (кнопка «Отримати ключ →»), або вибери «На цьому пристрої».');keyInp.focus();return}
   if(key)ls.set('subs:groq',key);
   const btn=$('#asrBtn');btn.disabled=true;$('#expBtn').disabled=true;video.pause();
-  const t0=Date.now();
-  let cap=IOS?startCapture():null;
+  const t0=Date.now();let diag='';lastGroq='';
+  let cap=null;
+  /* iPhone: unlock the video inside the tap so it may play later without a new tap */
+  const unlock=IOS?video.play().then(()=>video.pause()).catch(()=>{}):Promise.resolve();audioCtx().resume();
   const model=$('#model').value,lang=$('#lang').value;let device=$('#device').value;
   const stage=st=>ls.set('subs:busy',{t:Date.now(),model,engine,stage:st});
   stage('audio');
   try{
     status('Витягую звук з відео…');prog(0);
-    let audio=null;
-    if(!cap){try{audio=await decodeAudio(file)}catch(e){audio=null}}
-    if(!audio||!audio.length){try{cap=cap||startCapture();audio=await captureMain(cap)}catch(e){stopCapture(cap);throw new Error('Не вдалося прочитати звук з цього файлу. Спробуй інше відео або імпортуй готовий .srt.')}}
+    let audio=null,method='decode';
+    if(!IOS||file.size<200*1048576){try{audio=await decodeAudio(file)}catch(e){audio=null}}
+    if(audio&&!(rms(audio)>=.0005))audio=null;
+    if(!audio||!audio.length){
+      method='capture';
+      try{await unlock;cap=startCapture();audio=await captureMain(cap)}catch(e){stopCapture(cap);throw new Error('Не вдалося прочитати звук з цього файлу. Спробуй інше відео або імпортуй готовий .srt.')}
+    }
     video.currentTime=0;
+    const loud=audio.length?rms(audio):0;
+    if(!(loud>=.0005))throw new Error(`телефон віддав сайту тишу замість звуку (спосіб: ${method}, рівень ${loud.toFixed(5)}). Надішли цей текст розробнику.`);
+    diag=`спосіб: ${method}, рівень звуку ${loud.toFixed(3)}, ${(audio.length/16000).toFixed(1)} с`;
     let raw=[];
     if(engine==='cloud'){
       stage('cloud');
@@ -625,7 +636,7 @@ $('#asrBtn').onclick=async()=>{
     }
     prog(1);snap();segs=regroup(raw,style.maxWords);save();renderList();
     if(MOBILE&&segs.length)document.querySelector('.tabs').scrollIntoView({behavior:'smooth',block:'start'});
-    status(segs.length?`Готово: ${segs.length} субтитрів за ${Math.round((Date.now()-t0)/1000)} с. Перевір текст ${MOBILE?'нижче':'праворуч'}.`:'Мову не знайдено. Перевір, чи є у відео звук.');
+    status(segs.length?`Готово: ${segs.length} субтитрів за ${Math.round((Date.now()-t0)/1000)} с. Перевір текст ${MOBILE?'нижче':'праворуч'}.`:`Мову не знайдено (${diag}${engine==='cloud'?`, Groq повернув: «${(lastGroq||'').slice(0,60)}»`:''}).`);
   }catch(e){status('Помилка: '+e.message);prog(0)}
   stopCapture(cap);try{localStorage.removeItem('subs:busy')}catch(_){}
   if(MOBILE&&W){W.terminate();W=null;pend=null}
