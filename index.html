@@ -355,7 +355,15 @@ const drop=$('#stage');
 drop.addEventListener('dragover',e=>{e.preventDefault();$('#drop').classList.add('over')});
 drop.addEventListener('dragleave',()=>$('#drop').classList.remove('over'));
 drop.addEventListener('drop',e=>{e.preventDefault();$('#drop').classList.remove('over');loadFile(e.dataTransfer.files[0])});
-const toggle=()=>{if(exporting||capturing)return;if(sharedCtx)sharedCtx.resume();video.paused?video.play():video.pause()};
+const toggle=async()=>{
+  if(exporting||capturing)return;
+  if(sharedCtx&&sharedCtx.state!=='running')sharedCtx.resume().catch(()=>{});
+  if(!video.paused){video.pause();return}
+  if(video.ended||(video.duration&&video.currentTime>=video.duration-.05))video.currentTime=0;
+  try{await video.play()}catch(e){if(e.name!=='AbortError')status('Відео не запускається ('+e.name+'). Натисни ▶ ще раз.');return}
+  const t=video.currentTime;
+  setTimeout(()=>{if(!video.paused&&video.currentTime===t)status(`Відео не рухається (готовність ${video.readyState}, звук ${sharedCtx?sharedCtx.state:'—'}${srcNode?', WebAudio':''}). Надішли цей текст розробнику.`)},3000);
+};
 $('#play').onclick=toggle; video.onclick=toggle;
 $('#seek').oninput=e=>{dragging=true;video.currentTime=+e.target.value};
 ['pointerdown','touchstart','mousedown'].forEach(ev=>$('#seek').addEventListener(ev,()=>dragging=true,{passive:true}));
@@ -652,7 +660,8 @@ $('#asrBtn').onclick=async()=>{
   const t0=Date.now();let diag='';lastGroq='';
   let cap=null;
   /* iPhone: unlock the video inside the tap so it may play later without a new tap */
-  const unlock=IOS?video.play().then(()=>video.pause()).catch(()=>{}):Promise.resolve();audioCtx().resume();
+  const unlock=(IOS&&engine!=='cloud')?video.play().then(()=>video.pause()).catch(()=>{}):Promise.resolve();
+  if(engine!=='cloud')audioCtx().resume();
   const model=$('#model').value,lang=$('#lang').value;let device=$('#device').value;
   const stage=st=>ls.set('subs:busy',{t:Date.now(),model,engine,stage:st});
   stage('audio');
@@ -704,8 +713,9 @@ $('#asrBtn').onclick=async()=>{
     }
     }
     prog(1);snap();segs=regroup(raw,style.maxWords);save();renderList();
+    try{video.pause();video.currentTime=0}catch(_){}
     if(MOBILE&&segs.length)document.querySelector('.tabs').scrollIntoView({behavior:'smooth',block:'start'});
-    status(segs.length?`Готово: ${segs.length} субтитрів за ${Math.round((Date.now()-t0)/1000)} с. Перевір текст ${MOBILE?'нижче':'праворуч'}.`:`Мову не знайдено (${diag}${engine==='cloud'?`, Groq повернув: «${(lastGroq||'').slice(0,60)}»`:''}).`);
+    status(segs.length?`Готово: ${segs.length} субтитрів за ${Math.round((Date.now()-t0)/1000)} с. Натисни ▶, щоб переглянути з субтитрами; текст можна виправити ${MOBILE?'нижче':'праворуч'}.`:`Мову не знайдено (${diag}${engine==='cloud'?`, Groq повернув: «${(lastGroq||'').slice(0,60)}»`:''}).`);
   }catch(e){status('Помилка: '+e.message);prog(0)}
   stopCapture(cap);try{localStorage.removeItem('subs:busy')}catch(_){}
   if(MOBILE&&W){W.terminate();W=null;pend=null}
