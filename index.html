@@ -10,7 +10,9 @@
 <style>
 :root{--bg:#111214;--panel:#1a1b1f;--line:#2a2c32;--ink:#eceef2;--dim:#9a9ea8;--acc:#ff5a36;--acc2:#ffd400}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%}
+html{scroll-padding-top:64px}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif}
 button,select,input,textarea{font:inherit;color:inherit}
 button{background:#25272d;border:1px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer;min-height:40px}
@@ -25,10 +27,11 @@ header h1 b{color:var(--acc)}
 header .sp{flex:1}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:0;min-height:calc(100% - 66px)}
 .left{padding:18px 20px;display:flex;flex-direction:column;gap:14px}
-.right{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;max-height:calc(100vh - 66px);position:sticky;top:0}
+.right{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;max-height:calc(100vh - 66px);position:sticky;top:66px}
 .stage{position:relative;background:#000;border-radius:14px;display:grid;place-items:center;min-height:320px;overflow:hidden}
-.stage canvas{display:block;max-width:100%;max-height:62vh;cursor:pointer}
-.stage video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.player{position:relative;display:inline-block;max-width:100%;line-height:0}
+.player video{display:block;max-width:100%;max-height:62vh;width:auto;height:auto;cursor:pointer;background:#000}
+.player canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .drop{position:absolute;inset:0;display:grid;place-items:center;text-align:center;border:2px dashed #3a3d45;border-radius:14px;cursor:pointer;padding:20px;background:#0c0d0f}
 .drop.over{border-color:var(--acc);background:#1a0f0c}
 .drop strong{display:block;font-size:22px;margin-bottom:6px}
@@ -68,7 +71,9 @@ header .sp{flex:1}
 .export{border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:8px;flex-wrap:wrap}
 .export .pri{flex:1}
 .note{font-size:13px;color:var(--dim)}
-@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.right{border-left:0;border-top:1px solid var(--line);max-height:none;position:static}.ctl{grid-template-columns:120px minmax(0,1fr)}}
+.mnav{display:none}
+header{position:sticky;top:0;z-index:5;background:var(--bg)}
+@media(max-width:900px){.mnav{display:inline-block}header>.note{display:none}header{padding:10px 14px;gap:8px}.app{grid-template-columns:minmax(0,1fr)}.right{border-left:0;border-top:1px solid var(--line);max-height:none;position:static}.ctl{grid-template-columns:120px minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -76,6 +81,8 @@ header .sp{flex:1}
   <h1><b>●</b> Субтитри</h1>
   <span class="note">розпізнавання мови · редагування · вшивання у відео</span>
   <span class="sp"></span>
+  <button class="mnav" data-go="list">Текст</button>
+  <button class="mnav" data-go="style">Стиль</button>
   <button id="openBtn">Відкрити відео</button>
   <input id="file" type="file" accept="video/*,video/mp4,video/quicktime,.mov,.mp4,.m4v,audio/*" hidden>
 </header>
@@ -83,8 +90,10 @@ header .sp{flex:1}
 <div class="app">
   <div class="left">
     <div class="stage" id="stage">
-      <canvas id="view" width="1280" height="720" hidden></canvas>
-      <video id="video" playsinline preload="auto"></video>
+      <div class="player" id="player" hidden>
+        <video id="video" playsinline webkit-playsinline preload="auto"></video>
+        <canvas id="view" width="1280" height="720"></canvas>
+      </div>
       <label class="drop" id="drop" for="file">
         <div><strong id="dropTitle">Перетягни відео сюди</strong><span id="dropHint">або натисни, щоб вибрати файл (MP4, MOV, WEBM)</span></div>
       </label>
@@ -281,7 +290,9 @@ function drawSub(c,W,H,t){
 let lastActive=-2;
 function frame(){
   if(video.videoWidth){
-    vctx.drawImage(video,0,0,view.width,view.height);drawSub(vctx,view.width,view.height,video.currentTime);
+    vctx.clearRect(0,0,view.width,view.height);
+    if(segs.length)drawSub(vctx,view.width,view.height,video.currentTime);
+    else{const keep=segs;segs=[{s:-1,e:1e9,text:'Тут буде ваш субтитр'}];drawSub(vctx,view.width,view.height,video.currentTime);segs=keep}
     const d=video.duration||0;$('#time').textContent=fmtT(video.currentTime)+' / '+fmtT(d);
     if(document.activeElement!==$('#seek'))$('#seek').value=video.currentTime;
     const ai=segAt(video.currentTime);
@@ -299,11 +310,11 @@ function loadFile(f){
   if(!f)return; file=f; key='subs:'+f.name+':'+f.size;
   video.src=URL.createObjectURL(f);
   const saved=ls.get(key); segs=Array.isArray(saved)?saved:[]; hist=[]; renderList();
-  status(segs.length?'Знайшла збережені субтитри для цього відео — можна редагувати далі.':'Відео відкрито. Натисни «Розпізнати».');
+  status(segs.length?'Знайшла збережені субтитри для цього відео — можна редагувати далі.':'Відео відкрито. Натисни «Розпізнати».'+(MOBILE?' Текст і стиль — кнопки «Текст» і «Стиль» угорі.':''));
 }
 video.addEventListener('loadedmetadata',()=>{
   const vw=video.videoWidth||1280,vh=video.videoHeight||720,ps=Math.min(1,1280/Math.max(vw,vh));
-  view.width=Math.round(vw*ps);view.height=Math.round(vh*ps);view.hidden=false;$('#drop').hidden=true;
+  view.width=Math.round(vw*ps);view.height=Math.round(vh*ps);$('#player').hidden=false;$('#drop').hidden=true;
   $('#seek').max=video.duration;['#play','#seek','#asrBtn','#expBtn'].forEach(s=>$(s).disabled=false);
   video.currentTime=0.01;
 });
@@ -316,7 +327,7 @@ drop.addEventListener('dragover',e=>{e.preventDefault();$('#drop').classList.add
 drop.addEventListener('dragleave',()=>$('#drop').classList.remove('over'));
 drop.addEventListener('drop',e=>{e.preventDefault();$('#drop').classList.remove('over');loadFile(e.dataTransfer.files[0])});
 const toggle=()=>{if(exporting)return;video.paused?video.play():video.pause()};
-$('#play').onclick=toggle; view.onclick=toggle;
+$('#play').onclick=toggle; video.onclick=toggle;
 $('#seek').oninput=e=>video.currentTime=+e.target.value;
 document.addEventListener('keydown',e=>{
   const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
@@ -331,7 +342,7 @@ function renderList(){
     <div class="segtop"><input class="tin" data-k="s" value="${fmtT(s.s)}" aria-label="Початок"> → <input class="tin" data-k="e" value="${fmtT(s.e)}" aria-label="Кінець">
     <span class="sp"></span><button data-a="go" title="Перейти">▶</button><button data-a="split" title="Розрізати в поточній позиції">✂</button><button data-a="merge" title="Об'єднати з наступним">⇣</button><button data-a="del" title="Видалити">✕</button></div>
     <textarea rows="2">${esc(s.text)}</textarea></div>`).join('')
-  :'<div class="empty">Тут з’являться субтитри після розпізнавання.<br>Можна також імпортувати .srt або додати вручну.</div>';
+  :'<div class="empty">Тут з’явиться текст після кнопки «Розпізнати».<br>Його можна буде виправити прямо тут.<br><br>Стиль уже зараз можна вибрати у вкладці «3. Стиль» — на відео видно приклад.</div>';
 }
 const list=$('#list');
 list.addEventListener('focusin',e=>{if(e.target.tagName==='TEXTAREA')snap()});
@@ -412,8 +423,10 @@ $('#controls').addEventListener('input',e=>{
 });
 function loadFont(){document.fonts.load(`${style.weight} 40px "${style.font}"`,'Привіт ЇЄҐ').catch(()=>{})}
 renderControls();loadFont();
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('.tabs button,.pane').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('#pane-'+b.dataset.tab).classList.add('on')});
+const showTab=t=>{document.querySelectorAll('.tabs button,.pane').forEach(x=>x.classList.remove('on'));
+  document.querySelector(`.tabs button[data-tab="${t}"]`).classList.add('on');$('#pane-'+t).classList.add('on')};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+document.querySelectorAll('.mnav').forEach(b=>b.onclick=()=>{showTab(b.dataset.go);document.querySelector('.tabs').scrollIntoView({behavior:'smooth',block:'start'})});
 
 /* ---------- speech recognition (Whisper in a worker) ---------- */
 const workerSrc=`
@@ -513,7 +526,8 @@ $('#asrBtn').onclick=async()=>{
         const a=(c.timestamp?.[0]??0)+off;let b=c.timestamp?.[1];b=b==null?end:b+off;raw.push({s:a,e:Math.max(b,a+.3),text:tx})});
     }
     prog(1);snap();segs=regroup(raw,style.maxWords);save();renderList();
-    status(segs.length?`Готово: ${segs.length} субтитрів за ${Math.round((Date.now()-t0)/1000)} с. Перевір текст праворуч.`:'Мову не знайдено. Перевір, чи є у відео звук.');
+    if(MOBILE&&segs.length)document.querySelector('.tabs').scrollIntoView({behavior:'smooth',block:'start'});
+    status(segs.length?`Готово: ${segs.length} субтитрів за ${Math.round((Date.now()-t0)/1000)} с. Перевір текст ${MOBILE?'нижче':'праворуч'}.`:'Мову не знайдено. Перевір, чи є у відео звук.');
   }catch(e){status('Помилка: '+e.message);prog(0)}
   btn.disabled=false;$('#expBtn').disabled=false;
 };
