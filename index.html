@@ -78,6 +78,10 @@ header .sp{flex:1}
 .export{border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:8px;flex-wrap:wrap}
 .export .pri{flex:1}
 .note{font-size:13px;color:var(--dim)}
+.cloud{margin-top:12px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--dim)}
+.cloud a{color:var(--acc);font-weight:700;white-space:nowrap}
+.cloud .note{margin:0}
+.useCloud .loc,.useLocal .cloud{display:none}
 .mnav{display:none}
 header{position:sticky;top:0;z-index:5;background:var(--bg)}
 @media(max-width:900px){.mnav{display:inline-block}header>.note{display:none}header{padding:10px 14px;gap:8px}.app{grid-template-columns:minmax(0,1fr)}.right{border-left:0;border-top:1px solid var(--line);max-height:none;position:static}.ctl{grid-template-columns:120px minmax(0,1fr)}}
@@ -123,7 +127,13 @@ header{position:sticky;top:0;z-index:5;background:var(--bg)}
             <option value="">Визначити автоматично</option>
           </select>
         </label>
-        <label>Модель
+        <label>Де розпізнавати
+          <select id="engine">
+            <option value="cloud">Хмара Groq — швидко, найточніше</option>
+            <option value="local">На цьому пристрої</option>
+          </select>
+        </label>
+        <label class="loc">Модель
           <select id="model">
             <option value="onnx-community/whisper-tiny">Найлегша (tiny)</option>
             <option value="onnx-community/whisper-base">Швидка (base)</option>
@@ -131,7 +141,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg)}
             <option value="onnx-community/whisper-large-v3-turbo">Найточніша (large-v3-turbo)</option>
           </select>
         </label>
-        <label>Обчислення
+        <label class="loc">Обчислення
           <select id="device">
             <option value="auto">Авто</option>
             <option value="webgpu">Відеокарта (WebGPU)</option>
@@ -140,8 +150,14 @@ header{position:sticky;top:0;z-index:5;background:var(--bg)}
         </label>
         <button class="pri" id="asrBtn" disabled style="align-self:flex-end">Розпізнати</button>
       </div>
+      <div class="cloud" id="cloudBox">
+        <label for="groqKey">Ключ Groq (безкоштовний, вставляється один раз)</label>
+        <div class="row"><input id="groqKey" type="password" placeholder="gsk_…" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:180px">
+        <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Отримати ключ →</a></div>
+        <p class="note">Звук відео надсилається в Groq лише для розпізнавання. Ключ зберігається тільки в цьому браузері.</p>
+      </div>
       <div class="bar"><i id="prog"></i></div>
-      <div id="status">Модель завантажиться один раз і далі працюватиме з кешу браузера. Відео нікуди не відправляється.</div>
+      <div id="status">Вибери відео, потім натисни «Розпізнати».</div>
     </div>
   </div>
 
@@ -529,30 +545,83 @@ function cutPoints(a,sr=16000,max=28){
 }
 const rms=a=>{let e=0;for(let i=0;i<a.length;i+=8)e+=a[i]*a[i];return Math.sqrt(e/(a.length/8))};
 
+/* ---------- cloud recognition (Groq, Whisper large-v3) ---------- */
+const LANG={ukrainian:'uk',english:'en',polish:'pl',german:'de',russian:'ru'};
+function wav16(a){
+  const b=new ArrayBuffer(44+a.length*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+a.length*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,a.length*2,true);
+  for(let i=0;i<a.length;i++){const x=Math.max(-1,Math.min(1,a[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true)}
+  return new Blob([b],{type:'audio/wav'});
+}
+async function groqRun(audio,lang,key,onp){
+  const pts=cutPoints(audio,16000,600),n=pts.length-1,raw=[];
+  for(let i=0;i<n;i++){
+    onp(i,n);const piece=audio.subarray(pts[i],pts[i+1]),off=pts[i]/16000;if(rms(piece)<.004)continue;
+    let r;
+    for(let tries=0;;tries++){
+      const fd=new FormData();fd.append('file',wav16(piece),'audio.wav');fd.append('model','whisper-large-v3');
+      fd.append('response_format','verbose_json');fd.append('timestamp_granularities[]','segment');fd.append('timestamp_granularities[]','word');
+      fd.append('temperature','0');if(LANG[lang])fd.append('language',LANG[lang]);
+      try{r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+key},body:fd})}
+      catch(e){if(tries<2){await new Promise(z=>setTimeout(z,2000));continue}throw new Error('Немає зв’язку з Groq. Перевір інтернет.')}
+      if((r.status===429||r.status>=500)&&tries<3){await new Promise(z=>setTimeout(z,(+r.headers.get('retry-after')||5)*1000));continue}
+      break;
+    }
+    if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(_){}
+      throw new Error(r.status===401?'ключ Groq неправильний — скопіюй його ще раз.':'Groq відповів: '+(m||r.status))}
+    const j=await r.json(),words=j.words||[];
+    (j.segments||[]).forEach(sg=>{
+      const tx=(sg.text||'').trim();if(!tx||sg.no_speech_prob>.9)return;
+      const toks=tx.split(/\s+/),ws=words.filter(w=>w.start>=sg.start-.05&&w.start<sg.end);
+      if(ws.length===toks.length)toks.forEach((t,k)=>raw.push({s:ws[k].start+off,e:Math.max(ws[k].end,ws[k].start+.05)+off,text:t}));
+      else raw.push({s:sg.start+off,e:Math.max(sg.end,sg.start+.3)+off,text:tx});
+    });
+  }
+  return raw;
+}
+const engineSel=$('#engine'),keyInp=$('#groqKey');
+engineSel.value=ls.get('subs:engine')||(MOBILE?'cloud':'local');keyInp.value=ls.get('subs:groq')||'';
+const syncEngine=()=>{const c=$('.card');c.classList.toggle('useCloud',engineSel.value==='cloud');c.classList.toggle('useLocal',engineSel.value!=='cloud');ls.set('subs:engine',engineSel.value)};
+engineSel.onchange=syncEngine;syncEngine();
+keyInp.onchange=()=>ls.set('subs:groq',keyInp.value.trim());
+
 $('#asrBtn').onclick=async()=>{
-  if(!file)return;const btn=$('#asrBtn');btn.disabled=true;$('#expBtn').disabled=true;video.pause();
+  if(!file)return;
+  const engine=engineSel.value,key=keyInp.value.trim();
+  if(engine==='cloud'&&!key){status('Спершу встав ключ Groq (кнопка «Отримати ключ →»), або вибери «На цьому пристрої».');keyInp.focus();return}
+  if(key)ls.set('subs:groq',key);
+  const btn=$('#asrBtn');btn.disabled=true;$('#expBtn').disabled=true;video.pause();
   const t0=Date.now();
   let cap=IOS?startCapture():null;
   const model=$('#model').value,lang=$('#lang').value;let device=$('#device').value;
-  ls.set('subs:busy',{t:Date.now(),model});
+  const stage=st=>ls.set('subs:busy',{t:Date.now(),model,engine,stage:st});
+  stage('audio');
   try{
     status('Витягую звук з відео…');prog(0);
     let audio=null;
     if(!cap){try{audio=await decodeAudio(file)}catch(e){audio=null}}
     if(!audio||!audio.length){try{cap=cap||startCapture();audio=await captureMain(cap)}catch(e){stopCapture(cap);throw new Error('Не вдалося прочитати звук з цього файлу. Спробуй інше відео або імпортуй готовий .srt.')}}
     video.currentTime=0;
-    if(device==='auto')device=(!IOS&&'gpu' in navigator)?'webgpu':'wasm';
-    status('Готую модель…');
-    try{await call({type:'load',model,device})}
-    catch(e){if(device!=='webgpu')throw e;device='wasm';status('Відеокарта не підійшла, перемикаюсь на процесор…');await call({type:'load',model,device})}
-    const pts=cutPoints(audio),n=pts.length-1,raw=[];
-    for(let i=0;i<n;i++){
-      status(`Розпізнаю мову: фрагмент ${i+1} з ${n} (${device==='webgpu'?'відеокарта':'процесор'})…`);prog(i/n);
-      const piece=audio.slice(pts[i],pts[i+1]);if(rms(piece)<.004)continue;
-      const off=pts[i]/16000,end=pts[i+1]/16000;
-      const r=await call({type:'run',audio:piece,lang},[piece.buffer]);
-      r.chunks.forEach(c=>{const tx=(c.text||'').trim();if(!tx)return;
-        const a=(c.timestamp?.[0]??0)+off;let b=c.timestamp?.[1];b=b==null?end:b+off;raw.push({s:a,e:Math.max(b,a+.3),text:tx})});
+    let raw=[];
+    if(engine==='cloud'){
+      stage('cloud');
+      raw=await groqRun(audio,lang,key,(i,n)=>{status(n>1?`Розпізнаю в хмарі: частина ${i+1} з ${n}…`:'Розпізнаю в хмарі…');prog(.1+.9*i/n)});
+    }else{
+      if(device==='auto')device=(!IOS&&'gpu' in navigator)?'webgpu':'wasm';
+      stage('model');status('Готую модель…');
+      try{await call({type:'load',model,device})}
+      catch(e){if(device!=='webgpu')throw e;device='wasm';status('Відеокарта не підійшла, перемикаюсь на процесор…');await call({type:'load',model,device})}
+      stage('asr');
+      const pts=cutPoints(audio),n=pts.length-1;
+      for(let i=0;i<n;i++){
+        status(`Розпізнаю мову: фрагмент ${i+1} з ${n} (${device==='webgpu'?'відеокарта':'процесор'})…`);prog(i/n);
+        const piece=audio.slice(pts[i],pts[i+1]);if(rms(piece)<.004)continue;
+        const off=pts[i]/16000,end=pts[i+1]/16000;
+        const r=await call({type:'run',audio:piece,lang},[piece.buffer]);
+        r.chunks.forEach(c=>{const tx=(c.text||'').trim();if(!tx)return;
+          const a=(c.timestamp?.[0]??0)+off;let b=c.timestamp?.[1];b=b==null?end:b+off;raw.push({s:a,e:Math.max(b,a+.3),text:tx})});
+      }
     }
     prog(1);snap();segs=regroup(raw,style.maxWords);save();renderList();
     if(MOBILE&&segs.length)document.querySelector('.tabs').scrollIntoView({behavior:'smooth',block:'start'});
@@ -609,8 +678,9 @@ $('#shareBtn').onclick=async()=>{
 
 {const b=ls.get('subs:busy');if(b&&Date.now()-b.t<3600e3){
   try{localStorage.removeItem('subs:busy')}catch(_){}
-  status('Минулого разу сторінка перезавантажилась під час розпізнавання — телефону забракло пам’яті. Вибери відео ще раз і спробуй модель «Найлегша (tiny)» або коротше відео (до 1–2 хв). Закрий інші вкладки Safari.');
-  if(MOBILE)$('#model').value=b.model==='onnx-community/whisper-tiny'?b.model:'onnx-community/whisper-tiny';
+  const where=b.stage==='audio'?'під час зчитування звуку':b.stage==='cloud'?'під час відправки в хмару':'коли модель працювала на телефоні';
+  status(`Минулого разу сторінка перезавантажилась ${where} — телефону забракло пам’яті. `+(b.stage==='audio'?'Спробуй коротше відео (до 1–2 хв) і закрий інші вкладки Safari.':'Вибери відео ще раз і розпізнавай через «Хмара Groq» — так телефон майже не навантажується.'));
+  if(b.engine!=='cloud'&&b.stage!=='audio'){engineSel.value='cloud';syncEngine()}
 }}
 renderList();
 }
