@@ -77,7 +77,7 @@ header .sp{flex:1}
   <span class="note">розпізнавання мови · редагування · вшивання у відео</span>
   <span class="sp"></span>
   <button id="openBtn">Відкрити відео</button>
-  <input id="file" type="file" accept="video/*,audio/*" hidden>
+  <input id="file" type="file" accept="video/*,video/mp4,video/quicktime,.mov,.mp4,.m4v,audio/*" hidden>
 </header>
 
 <div class="app">
@@ -86,7 +86,7 @@ header .sp{flex:1}
       <canvas id="view" width="1280" height="720" hidden></canvas>
       <video id="video" playsinline preload="auto"></video>
       <label class="drop" id="drop" for="file">
-        <div><strong>Перетягни відео сюди</strong><span>або натисни, щоб вибрати файл (MP4, MOV, WEBM)</span></div>
+        <div><strong id="dropTitle">Перетягни відео сюди</strong><span id="dropHint">або натисни, щоб вибрати файл (MP4, MOV, WEBM)</span></div>
       </label>
     </div>
     <div class="transport">
@@ -151,6 +151,12 @@ header .sp{flex:1}
     </div>
     <div class="export">
       <button class="pri" id="expBtn" disabled>Зберегти відео з субтитрами</button>
+      <select id="quality" aria-label="Якість відео">
+        <option value="0">Оригінал</option>
+        <option value="1080">1080p</option>
+        <option value="720">720p</option>
+      </select>
+      <button class="pri" id="shareBtn" hidden style="flex-basis:100%">Зберегти у «Фото» / Поділитися</button>
       <button id="srtOut">.srt</button>
       <button id="vttOut">.vtt</button>
     </div>
@@ -194,6 +200,12 @@ const CTRL=[
  ['maxWords','Слів у субтитрі','range',1,12,1],
 ];
 
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const MOBILE=IOS||/Android/i.test(navigator.userAgent);
+let sharedCtx=null;
+const audioCtx=()=>sharedCtx||(sharedCtx=new (window.AudioContext||window.webkitAudioContext)());
+if(MOBILE){$('#model').value='onnx-community/whisper-base';$('#quality').value='1080';
+  $('#dropTitle').textContent='Вибери відео з галереї';$('#dropHint').textContent='Натисни тут → «Медіатека» або «Вибрати файл». Підходять відео з айфона (MOV, HEVC).'}
 let style={...DEF}, segs=[], hist=[], file=null, key='', exporting=false;
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 Object.assign(style, ls.get('subs:style')||{});
@@ -290,7 +302,8 @@ function loadFile(f){
   status(segs.length?'Знайшла збережені субтитри для цього відео — можна редагувати далі.':'Відео відкрито. Натисни «Розпізнати».');
 }
 video.addEventListener('loadedmetadata',()=>{
-  view.width=video.videoWidth||1280;view.height=video.videoHeight||720;view.hidden=false;$('#drop').hidden=true;
+  const vw=video.videoWidth||1280,vh=video.videoHeight||720,ps=Math.min(1,1280/Math.max(vw,vh));
+  view.width=Math.round(vw*ps);view.height=Math.round(vh*ps);view.hidden=false;$('#drop').hidden=true;
   $('#seek').max=video.duration;['#play','#seek','#asrBtn','#expBtn'].forEach(s=>$(s).disabled=false);
   video.currentTime=0.01;
 });
@@ -431,11 +444,40 @@ function onDl(p){
   let a=0,b=0;Object.values(dlFiles).forEach(([l,t])=>{a+=l;b+=t});
   prog(a/b);status(`Завантажую модель: ${Math.round(a/b*100)}% (${(b/1048576).toFixed(0)} МБ, лише перший раз)`);
 }
-async function getAudio16k(f){
-  const ac=new AudioContext();const dec=await ac.decodeAudioData(await f.arrayBuffer());ac.close();
-  const off=new OfflineAudioContext(1,Math.ceil(dec.duration*16000),16000);
-  const src=off.createBufferSource();src.buffer=dec;src.connect(off.destination);src.start();
-  return (await off.startRendering()).getChannelData(0);
+/* mono mix + resample to 16 kHz (works in Safari, which dislikes 16 kHz audio contexts) */
+function to16k(chans,rate){
+  const n=chans[0].length,mono=new Float32Array(n);
+  chans.forEach(c=>{for(let i=0;i<n;i++)mono[i]+=c[i]/chans.length});
+  const r=rate/16000,len=Math.floor(n/r),out=new Float32Array(len);
+  for(let i=0;i<len;i++){const a=Math.floor(i*r),b=Math.min(n,Math.floor((i+1)*r));let s=0;for(let j=a;j<b;j++)s+=mono[j];out[i]=b>a?s/(b-a):mono[a]||0}
+  return out;
+}
+async function decodeAudio(f){
+  const ac=audioCtx();
+  const dec=await new Promise((res,rej)=>f.arrayBuffer().then(b=>{const p=ac.decodeAudioData(b,res,rej);p&&p.catch&&p.catch(rej)},rej));
+  const ch=[];for(let i=0;i<dec.numberOfChannels;i++)ch.push(dec.getChannelData(i));
+  return to16k(ch,dec.sampleRate);
+}
+/* Fallback: play the video silently and record its sound in real time.
+   The element is created and unlocked inside the click, as iPhone requires. */
+function prepCapture(f){
+  const ac=audioCtx(),v=document.createElement('video');
+  v.playsInline=true;v.setAttribute('playsinline','');v.preload='auto';v.src=URL.createObjectURL(f);
+  const src=ac.createMediaElementSource(v),proc=ac.createScriptProcessor(4096,2,2),mute=ac.createGain();mute.gain.value=0;
+  src.connect(proc);proc.connect(mute);mute.connect(ac.destination);
+  v.play().then(()=>{v.pause();v.currentTime=0}).catch(()=>{});
+  return {v,proc,ac};
+}
+async function captureAudio({v,proc,ac}){
+  if(v.readyState<1)await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=()=>j(new Error('Відео не відкривається'))});
+  const L=[],R=[];
+  proc.onaudioprocess=e=>{if(v.paused)return;L.push(new Float32Array(e.inputBuffer.getChannelData(0)));R.push(new Float32Array(e.inputBuffer.getChannelData(1)))};
+  v.currentTime=0;await ac.resume();await v.play();
+  await new Promise(r=>{v.onended=r;const t=setInterval(()=>{if(v.ended){clearInterval(t);r()}
+    status(`Зчитую звук: ${Math.round(v.currentTime/v.duration*100)}% (це займає стільки ж часу, скільки триває відео)`);prog(v.currentTime/v.duration)},500)});
+  proc.onaudioprocess=null;URL.revokeObjectURL(v.src);
+  const join=a=>{const o=new Float32Array(a.reduce((s,x)=>s+x.length,0));let k=0;a.forEach(x=>{o.set(x,k);k+=x.length});return o};
+  return to16k([join(L),join(R)],ac.sampleRate);
 }
 function cutPoints(a,sr=16000,max=28){
   const pts=[0];let p=0;const win=sr*.1|0;
@@ -449,9 +491,13 @@ const rms=a=>{let e=0;for(let i=0;i<a.length;i+=8)e+=a[i]*a[i];return Math.sqrt(
 $('#asrBtn').onclick=async()=>{
   if(!file)return;const btn=$('#asrBtn');btn.disabled=true;$('#expBtn').disabled=true;video.pause();
   const t0=Date.now();
+  const cap=prepCapture(file); audioCtx().resume();
   try{
     status('Витягую звук з відео…');prog(0);
-    let audio;try{audio=await getAudio16k(file)}catch(e){throw new Error('Не вдалося прочитати звук з цього файлу. Спробуй MP4 або імпортуй готовий .srt.')}
+    let audio=null;
+    if(!(IOS&&file.size>250*1048576)){try{audio=await decodeAudio(file)}catch(e){audio=null}}
+    if(!audio||!audio.length){try{audio=await captureAudio(cap)}catch(e){throw new Error('Не вдалося прочитати звук з цього файлу. Спробуй інше відео або імпортуй готовий .srt.')}}
+    try{cap.proc.disconnect();cap.v.removeAttribute('src');cap.v.load()}catch(_){}
     const model=$('#model').value,lang=$('#lang').value;let device=$('#device').value;
     if(device==='auto')device=('gpu' in navigator)?'webgpu':'wasm';
     status('Готую модель…');
@@ -473,35 +519,48 @@ $('#asrBtn').onclick=async()=>{
 };
 
 /* ---------- export video with burned-in subtitles ---------- */
-let actx=null,srcNode=null,cancelExp=false;
+let srcNode=null,cancelExp=false,lastFile=null;
 $('#expBtn').onclick=async()=>{
   if(exporting){cancelExp=true;video.pause();return}
   if(!video.videoWidth)return;
-  const Wd=video.videoWidth,Hd=video.videoHeight,cv=document.createElement('canvas');cv.width=Wd;cv.height=Hd;const cx=cv.getContext('2d');
-  if(!actx){actx=new AudioContext();srcNode=actx.createMediaElementSource(video);srcNode.connect(actx.destination)}
-  await actx.resume();
+  /* iPhone: start playback inside the tap so later play() is allowed */
+  video.play().catch(()=>{});video.pause();
+  const actx=audioCtx();actx.resume();
+  if(!srcNode){srcNode=actx.createMediaElementSource(video);srcNode.connect(actx.destination)}
+  const q=+$('#quality').value,vw=video.videoWidth,vh=video.videoHeight,sc=q?Math.min(1,q/Math.min(vw,vh)):1;
+  const Wd=Math.round(vw*sc/2)*2,Hd=Math.round(vh*sc/2)*2,cv=document.createElement('canvas');cv.width=Wd;cv.height=Hd;const cx=cv.getContext('2d');
   const dest=actx.createMediaStreamDestination();srcNode.disconnect();srcNode.connect(dest);
   const stream=cv.captureStream(30);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
   const mime=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
-  if(!mime){status('Цей браузер не вміє записувати відео. Спробуй Chrome або Edge.');return}
+  if(!mime){srcNode.disconnect();srcNode.connect(actx.destination);status('Цей браузер не вміє записувати відео. Онови iOS або спробуй Chrome на комп’ютері.');return}
   const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.min(16e6,Wd*Hd*30*.15)}),chunks=[];
   rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-  exporting=true;cancelExp=false;const btn=$('#expBtn');btn.textContent='Зупинити запис';$('#asrBtn').disabled=true;
-  video.pause();video.currentTime=0;await new Promise(r=>video.addEventListener('seeked',r,{once:true}));
-  let raf;const loop=()=>{cx.drawImage(video,0,0,Wd,Hd);drawSub(cx,Wd,Hd,video.currentTime);
-    prog(video.currentTime/video.duration);status(`Записую відео: ${Math.round(video.currentTime/video.duration*100)}% — не перемикай вкладку, запис іде в реальному часі.`);
-    raf=requestAnimationFrame(loop)};
-  loop();rec.start(1000);
-  await video.play();
-  await new Promise(r=>{video.onended=r;video.onpause=()=>{if(cancelExp)r()}});
-  video.onended=video.onpause=null;cancelAnimationFrame(raf);
-  const done=new Promise(r=>rec.onstop=r);rec.stop();await done;
+  exporting=true;cancelExp=false;const btn=$('#expBtn');btn.textContent='Зупинити запис';$('#asrBtn').disabled=true;$('#shareBtn').hidden=true;
+  try{
+    await actx.resume();
+    video.currentTime=0;await new Promise(r=>{video.addEventListener('seeked',r,{once:true});setTimeout(r,1500)});
+    let raf;const loop=()=>{cx.drawImage(video,0,0,Wd,Hd);drawSub(cx,Wd,Hd,video.currentTime);
+      prog(video.currentTime/video.duration);status(`Записую відео: ${Math.round(video.currentTime/video.duration*100)}% — не перемикай вкладку і не блокуй екран, запис іде в реальному часі.`);
+      raf=requestAnimationFrame(loop)};
+    loop();rec.start(1000);
+    await video.play();
+    await new Promise(r=>{video.onended=r;video.onpause=()=>{if(cancelExp)r()}});
+    video.onended=video.onpause=null;cancelAnimationFrame(raf);
+    const done=new Promise(r=>rec.onstop=r);rec.stop();await done;
+  }catch(e){cancelExp=true;status('Не вдалося записати: '+e.message+'. Натисни ▶ один раз і спробуй ще.');try{rec.state!=='inactive'&&rec.stop()}catch(_){}}
   srcNode.disconnect();srcNode.connect(actx.destination);
   exporting=false;btn.textContent='Зберегти відео з субтитрами';$('#asrBtn').disabled=false;
-  if(cancelExp){status('Запис зупинено.');prog(0);return}
-  const ext=mime.includes('mp4')?'mp4':'webm';
-  dl(new Blob(chunks,{type:mime.split(';')[0]}),base()+'-subtitles.'+ext);
-  status(`Готово! Файл ${base()}-subtitles.${ext} збережено в «Завантаження».`);
+  if(cancelExp){if(!/Не вдалося/.test($('#status').textContent))status('Запис зупинено.');prog(0);return}
+  const ext=mime.includes('mp4')?'mp4':'webm',name=base()+'-subtitles.'+ext;
+  lastFile=new File(chunks,name,{type:mime.split(';')[0]});
+  if(navigator.canShare&&navigator.canShare({files:[lastFile]})&&(IOS||matchMedia('(pointer:coarse)').matches)){
+    $('#shareBtn').hidden=false;status('Готово! Натисни «Зберегти у Фото», далі в меню вибери «Зберегти відео».');
+  }else{dl(lastFile,name);status(`Готово! Файл ${name} збережено в «Завантаження».`)}
+};
+$('#shareBtn').onclick=async()=>{
+  if(!lastFile)return;
+  try{await navigator.share({files:[lastFile]})}
+  catch(e){if(e.name!=='AbortError'){dl(lastFile,lastFile.name);status('Поділитися не вийшло, тому файл збережено в «Файли» → «Завантаження».')}}
 };
 
 renderList();
