@@ -527,9 +527,10 @@ function stopCapture(cap){
 }
 async function captureMain(cap){
   await cap.p;await cap.ac.resume();cap.on=true;
-  await new Promise(r=>{const t=setInterval(()=>{
+  await new Promise((r,j)=>{let last=-1,still=0;const t=setInterval(()=>{
     status(`Зчитую звук: ${Math.round(video.currentTime/video.duration*100)}% — відео програється без звуку, не блокуй екран`);prog(video.currentTime/video.duration);
-    if(video.ended||video.currentTime>=video.duration-.05){clearInterval(t);r()}},300)});
+    if(video.ended||video.currentTime>=video.duration-.05){clearInterval(t);r();return}
+    if(video.currentTime===last){if(++still>20){clearInterval(t);j(new Error('stalled'))}}else{still=0;last=video.currentTime}},300)});
   stopCapture(cap);
   const join=a=>{const o=new Float32Array(a.reduce((s,x)=>s+x.length,0));let k=0;a.forEach(x=>{o.set(x,k);k+=x.length});return o};
   const L=join(cap.L),R=join(cap.R);cap.L=cap.R=null;
@@ -555,30 +556,84 @@ function wav16(a){
   for(let i=0;i<a.length;i++){const x=Math.max(-1,Math.min(1,a[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true)}
   return new Blob([b],{type:'audio/wav'});
 }
+/* Cut the AAC sound track out of an MP4/MOV without decoding anything (cheap on iPhone) */
+async function extractAudioTrack(f){
+  const rd=async(a,b)=>new Uint8Array(await f.slice(a,b).arrayBuffer());
+  const u32=(u,p)=>u[p]*16777216+(u[p+1]<<16)+(u[p+2]<<8)+u[p+3];
+  const typ=(u,p)=>String.fromCharCode(u[p],u[p+1],u[p+2],u[p+3]);
+  let p=0,moov=null,ftyp=null;
+  while(p+8<=f.size){
+    const h=await rd(p,Math.min(p+16,f.size));let sz=u32(h,0);const t=typ(h,4);
+    if(sz===1)sz=u32(h,8)*4294967296+u32(h,12);else if(sz===0)sz=f.size-p;
+    if(sz<8)throw new Error('пошкоджений файл');
+    if(t==='moov')moov={p,sz};if(t==='ftyp')ftyp={p,sz};p+=sz;
+  }
+  if(!moov||moov.sz>64e6)throw new Error('немає moov');
+  const m=await rd(moov.p,moov.p+moov.sz);
+  const kids=(a,b)=>{const r=[];let q=a;while(q+8<=b){let sz=u32(m,q),hs=8;if(sz===1){sz=u32(m,q+8)*4294967296+u32(m,q+12);hs=16}else if(sz===0)sz=b-q;if(sz<8||q+sz>b)break;r.push({t:typ(m,q+4),p:q,sz,hs});q+=sz}return r};
+  const find=(arr,t)=>arr.find(x=>x.t===t),inside=x=>kids(x.p+x.hs,x.p+x.sz);
+  const top=kids(8,m.length),mvhd=find(top,'mvhd');
+  let trak=null,stbl=null;
+  for(const tr of top.filter(x=>x.t==='trak')){
+    const mdia=find(inside(tr),'mdia');if(!mdia)continue;const mk=inside(mdia),hdlr=find(mk,'hdlr');
+    if(!hdlr||typ(m,hdlr.p+hdlr.hs+8)!=='soun')continue;
+    const minf=find(mk,'minf'),st=minf&&find(inside(minf),'stbl');if(st){trak=tr;stbl=st;break}
+  }
+  if(!trak||!mvhd)throw new Error('немає звукової доріжки');
+  const sk=inside(stbl),stsd=find(sk,'stsd');
+  const fmt=stsd?typ(m,stsd.p+stsd.hs+12):'';if(fmt!=='mp4a')throw new Error('кодек '+fmt);
+  const stsz=find(sk,'stsz'),stsc=find(sk,'stsc'),stco=find(sk,'stco')||find(sk,'co64');
+  if(!stsz||!stsc||!stco)throw new Error('немає таблиць');
+  const is64=stco.t==='co64';
+  let q=stsz.p+stsz.hs+4;const ssize=u32(m,q),scount=u32(m,q+4);q+=8;
+  const sizeAt=i=>ssize||u32(m,q+i*4);
+  let q2=stco.p+stco.hs+4;const ncount=u32(m,q2);q2+=4;
+  const offAt=i=>is64?u32(m,q2+i*8)*4294967296+u32(m,q2+i*8+4):u32(m,q2+i*4);
+  let q3=stsc.p+stsc.hs+4;const ec=u32(m,q3);q3+=4;
+  const runs=[];for(let i=0;i<ec;i++)runs.push([u32(m,q3+i*12),u32(m,q3+i*12+4)]);
+  const chunks=[];let s=0;
+  for(let c=1,r=0;c<=ncount;c++){while(r+1<runs.length&&runs[r+1][0]<=c)r++;let b=0;for(let k=0;k<runs[r][1]&&s<scount;k++,s++)b+=sizeAt(s);chunks.push([offAt(c-1),b])}
+  const total=chunks.reduce((a,c)=>a+c[1],0);
+  if(!total)throw new Error('порожня доріжка');
+  const ftypB=ftyp?await rd(ftyp.p,ftyp.p+ftyp.sz):new Uint8Array(0);
+  const mv=m.slice(mvhd.p,mvhd.p+mvhd.sz),tk=m.slice(trak.p,trak.p+trak.sz);
+  const w32=(u,o,v)=>{u[o]=Math.floor(v/16777216)&255;u[o+1]=v>>>16&255;u[o+2]=v>>>8&255;u[o+3]=v&255};
+  const hdr=(sz,t)=>{const u=new Uint8Array(8);w32(u,0,sz);for(let i=0;i<4;i++)u[4+i]=t.charCodeAt(i);return u};
+  const moovSize=8+mv.length+tk.length;
+  let pos=ftypB.length+moovSize+8;const base=stco.p-trak.p+stco.hs+8;
+  chunks.forEach(([o,b],i)=>{if(is64){w32(tk,base+i*8,Math.floor(pos/4294967296));w32(tk,base+i*8+4,pos%4294967296)}else w32(tk,base+i*4,pos);pos+=b});
+  return new Blob([ftypB,hdr(moovSize,'moov'),mv,tk,hdr(8+total,'mdat'),...chunks.filter(c=>c[1]).map(([o,b])=>f.slice(o,o+b))],{type:'audio/mp4'});
+}
+async function groqPost(blob,name,lang,key){
+  let r;
+  for(let tries=0;;tries++){
+    const fd=new FormData();fd.append('file',blob,name);fd.append('model','whisper-large-v3');
+    fd.append('response_format','verbose_json');fd.append('timestamp_granularities[]','segment');fd.append('timestamp_granularities[]','word');
+    fd.append('temperature','0');if(LANG[lang])fd.append('language',LANG[lang]);
+    try{r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+key},body:fd})}
+    catch(e){if(tries<2){await new Promise(z=>setTimeout(z,2000));continue}throw new Error('Немає зв’язку з Groq. Перевір інтернет.')}
+    if((r.status===429||r.status>=500)&&tries<3){await new Promise(z=>setTimeout(z,(+r.headers.get('retry-after')||5)*1000));continue}
+    break;
+  }
+  if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(_){}
+    const e=new Error(r.status===401?'ключ Groq неправильний — скопіюй його ще раз.':'Groq відповів: '+(m||r.status));e.status=r.status;throw e}
+  const j=await r.json();lastGroq+=(j.text||'')+' ';return j;
+}
+function groqParse(j,off,dur,raw){
+  const words=j.words||[];
+  if(!(j.segments||[]).length&&(j.text||'').trim())j.segments=[{start:0,end:dur,text:j.text}];
+  (j.segments||[]).forEach(sg=>{
+    const tx=(sg.text||'').trim();if(!tx||(sg.no_speech_prob>.95&&sg.avg_logprob<-1))return;
+    const toks=tx.split(/\s+/),ws=words.filter(w=>w.start>=sg.start-.05&&w.start<sg.end);
+    if(ws.length===toks.length)toks.forEach((t,k)=>raw.push({s:ws[k].start+off,e:Math.max(ws[k].end,ws[k].start+.05)+off,text:t}));
+    else raw.push({s:sg.start+off,e:Math.max(sg.end,sg.start+.3)+off,text:tx});
+  });
+}
 async function groqRun(audio,lang,key,onp){
   const pts=cutPoints(audio,16000,600),n=pts.length-1,raw=[];
   for(let i=0;i<n;i++){
-    onp(i,n);const piece=audio.subarray(pts[i],pts[i+1]),off=pts[i]/16000;if(!(rms(piece)>=.0005))continue;
-    let r;
-    for(let tries=0;;tries++){
-      const fd=new FormData();fd.append('file',wav16(piece),'audio.wav');fd.append('model','whisper-large-v3');
-      fd.append('response_format','verbose_json');fd.append('timestamp_granularities[]','segment');fd.append('timestamp_granularities[]','word');
-      fd.append('temperature','0');if(LANG[lang])fd.append('language',LANG[lang]);
-      try{r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+key},body:fd})}
-      catch(e){if(tries<2){await new Promise(z=>setTimeout(z,2000));continue}throw new Error('Немає зв’язку з Groq. Перевір інтернет.')}
-      if((r.status===429||r.status>=500)&&tries<3){await new Promise(z=>setTimeout(z,(+r.headers.get('retry-after')||5)*1000));continue}
-      break;
-    }
-    if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(_){}
-      throw new Error(r.status===401?'ключ Groq неправильний — скопіюй його ще раз.':'Groq відповів: '+(m||r.status))}
-    const j=await r.json(),words=j.words||[];lastGroq+=(j.text||'')+' ';
-    if(!(j.segments||[]).length&&(j.text||'').trim())j.segments=[{start:0,end:piece.length/16000,text:j.text}];
-    (j.segments||[]).forEach(sg=>{
-      const tx=(sg.text||'').trim();if(!tx||(sg.no_speech_prob>.95&&sg.avg_logprob<-1))return;
-      const toks=tx.split(/\s+/),ws=words.filter(w=>w.start>=sg.start-.05&&w.start<sg.end);
-      if(ws.length===toks.length)toks.forEach((t,k)=>raw.push({s:ws[k].start+off,e:Math.max(ws[k].end,ws[k].start+.05)+off,text:t}));
-      else raw.push({s:sg.start+off,e:Math.max(sg.end,sg.start+.3)+off,text:tx});
-    });
+    onp(i,n);const piece=audio.subarray(pts[i],pts[i+1]);if(!(rms(piece)>=.0005))continue;
+    groqParse(await groqPost(wav16(piece),'audio.wav',lang,key),pts[i]/16000,piece.length/16000,raw);
   }
   return raw;
 }
@@ -602,6 +657,19 @@ $('#asrBtn').onclick=async()=>{
   const stage=st=>ls.set('subs:busy',{t:Date.now(),model,engine,stage:st});
   stage('audio');
   try{
+    let raw=null;
+    if(engine==='cloud'){
+      status('Вирізаю звукову доріжку…');prog(.05);
+      let blob=null,name='audio.m4a';
+      try{blob=await extractAudioTrack(file)}catch(e){diag='доріжка: '+e.message}
+      if(!blob&&file.size<24e6){blob=file;name='video.mp4'}
+      if(blob&&blob.size<24.5e6){
+        stage('cloud');status('Розпізнаю в хмарі…');prog(.3);
+        try{raw=[];groqParse(await groqPost(blob,name,lang,key),0,video.duration||0,raw);diag=`спосіб: ${name}, ${(blob.size/1048576).toFixed(1)} МБ`}
+        catch(e){if(e.status===401||!e.status)throw e;raw=null;diag='Groq не прийняв доріжку: '+e.message}
+      }
+    }
+    if(!raw){
     status('Витягую звук з відео…');prog(0);
     let audio=null,method='decode';
     if(!IOS||file.size<200*1048576){try{audio=await decodeAudio(file)}catch(e){audio=null}}
@@ -614,7 +682,7 @@ $('#asrBtn').onclick=async()=>{
     const loud=audio.length?rms(audio):0;
     if(!(loud>=.0005))throw new Error(`телефон віддав сайту тишу замість звуку (спосіб: ${method}, рівень ${loud.toFixed(5)}). Надішли цей текст розробнику.`);
     diag=`спосіб: ${method}, рівень звуку ${loud.toFixed(3)}, ${(audio.length/16000).toFixed(1)} с`;
-    let raw=[];
+    raw=[];
     if(engine==='cloud'){
       stage('cloud');
       raw=await groqRun(audio,lang,key,(i,n)=>{status(n>1?`Розпізнаю в хмарі: частина ${i+1} з ${n}…`:'Розпізнаю в хмарі…');prog(.1+.9*i/n)});
@@ -633,6 +701,7 @@ $('#asrBtn').onclick=async()=>{
         r.chunks.forEach(c=>{const tx=(c.text||'').trim();if(!tx)return;
           const a=(c.timestamp?.[0]??0)+off;let b=c.timestamp?.[1];b=b==null?end:b+off;raw.push({s:a,e:Math.max(b,a+.3),text:tx})});
       }
+    }
     }
     prog(1);snap();segs=regroup(raw,style.maxWords);save();renderList();
     if(MOBILE&&segs.length)document.querySelector('.tabs').scrollIntoView({behavior:'smooth',block:'start'});
