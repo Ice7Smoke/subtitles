@@ -168,6 +168,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg)}
     </div>
     <div class="pane on" id="pane-list">
       <div class="tools">
+        <button id="previewBtn" class="pri">▶ Переглянути</button>
         <button id="addBtn">+ Додати тут</button>
         <button id="undoBtn">↶ Скасувати</button>
         <button id="srtIn">Імпорт .srt</button>
@@ -365,6 +366,8 @@ const toggle=async()=>{
   setTimeout(()=>{if(!video.paused&&video.currentTime===t)status(`Відео не рухається (готовність ${video.readyState}, звук ${sharedCtx?sharedCtx.state:'—'}${srcNode?', WebAudio':''}). Надішли цей текст розробнику.`)},3000);
 };
 $('#play').onclick=toggle; video.onclick=toggle;
+const showPlayer=()=>{const r=$('#stage').getBoundingClientRect();if(r.top<56||r.bottom>innerHeight)$('#stage').scrollIntoView({behavior:'smooth',block:'start'})};
+$('#previewBtn').onclick=()=>{if(!video.src)return;video.pause();video.currentTime=0;showPlayer();toggle()};
 $('#seek').oninput=e=>{dragging=true;video.currentTime=+e.target.value};
 ['pointerdown','touchstart','mousedown'].forEach(ev=>$('#seek').addEventListener(ev,()=>dragging=true,{passive:true}));
 ['pointerup','touchend','touchcancel','mouseup','change'].forEach(ev=>(ev==='change'?$('#seek'):window).addEventListener(ev,()=>{dragging=false;$('#seek').blur()},{passive:true}));
@@ -399,7 +402,7 @@ list.addEventListener('click',e=>{
   const i=+row.dataset.i, s=segs[i];
   if(!b){if(!/INPUT|TEXTAREA/.test(e.target.tagName))video.currentTime=s.s+.01;return}
   const a=b.dataset.a;
-  if(a==='go'){video.currentTime=s.s+.01;return}
+  if(a==='go'){video.currentTime=s.s+.01;if(MOBILE)showPlayer();return}
   snap();
   if(a==='del')segs.splice(i,1);
   if(a==='merge'&&segs[i+1]){const n=segs[i+1];segs.splice(i,2,{s:s.s,e:n.e,text:(s.text+' '+n.text).trim()})}
@@ -715,7 +718,7 @@ $('#asrBtn').onclick=async()=>{
     prog(1);snap();segs=regroup(raw,style.maxWords);save();renderList();
     try{video.pause();video.currentTime=0}catch(_){}
     if(MOBILE&&segs.length)document.querySelector('.tabs').scrollIntoView({behavior:'smooth',block:'start'});
-    status(segs.length?`Готово: ${segs.length} субтитрів за ${Math.round((Date.now()-t0)/1000)} с. Натисни ▶, щоб переглянути з субтитрами; текст можна виправити ${MOBILE?'нижче':'праворуч'}.`:`Мову не знайдено (${diag}${engine==='cloud'?`, Groq повернув: «${(lastGroq||'').slice(0,60)}»`:''}).`);
+    status(segs.length?`Готово: ${segs.length} субтитрів за ${Math.round((Date.now()-t0)/1000)} с. Натисни «▶ Переглянути», щоб побачити відео з субтитрами; текст можна виправити ${MOBILE?'нижче':'праворуч'}.`:`Мову не знайдено (${diag}${engine==='cloud'?`, Groq повернув: «${(lastGroq||'').slice(0,60)}»`:''}).`);
   }catch(e){status('Помилка: '+e.message);prog(0)}
   stopCapture(cap);try{localStorage.removeItem('subs:busy')}catch(_){}
   if(MOBILE&&W){W.terminate();W=null;pend=null}
