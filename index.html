@@ -83,6 +83,15 @@ header .sp{flex:1}
 .cloud .note{margin:0}
 .useCloud .loc,.useLocal .cloud{display:none}
 .mnav{display:none}
+.wedit{margin-top:8px;padding:10px;border:1px dashed #3a3d45;border-radius:8px;background:#101114}
+.wchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.wchip{min-height:36px;padding:4px 10px;background:#2a2c33;line-height:1.2;border-radius:8px}
+.wchip.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.wedit .ctl{grid-template-columns:100px minmax(0,1fr)}
+.wrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wrow input[type=range]{flex:1}
+.wrow button{min-height:34px;padding:4px 10px;font-size:13px}
+.segtop button.on{border-color:var(--acc);color:var(--acc)}
 header{position:sticky;top:0;z-index:5;background:var(--bg)}
 @media(max-width:900px){.mnav{display:inline-block}header>.note{display:none}header{padding:10px 14px;gap:8px}.app{grid-template-columns:minmax(0,1fr)}.right{border-left:0;border-top:1px solid var(--line);max-height:none;position:static}.ctl{grid-template-columns:120px minmax(0,1fr)}}
 </style>
@@ -254,14 +263,15 @@ const save=()=>{if(key)ls.set(key,segs);ls.set('subs:style',style)};
 const snap=()=>{hist.push(JSON.stringify(segs));if(hist.length>100)hist.shift()};
 
 /* ---------- words & layout ---------- */
+const packWs=a=>a.some(Boolean)?a:undefined;
 function wordsOf(seg){
   const ws=seg.text.trim().split(/\s+/).filter(Boolean);
   const tot=ws.reduce((a,w)=>a+w.length+1,0)||1, d=seg.e-seg.s; let t=seg.s;
-  return ws.map(w=>{const o={w,s:t,e:t+d*(w.length+1)/tot};t=o.e;return o});
+  return ws.map((w,j)=>{const o={w,s:t,e:t+d*(w.length+1)/tot,st:seg.ws&&seg.ws[j]||null};t=o.e;return o});
 }
 function regroup(src,n){
   const words=src.flatMap(wordsOf), out=[]; let cur=[];
-  const flush=()=>{if(cur.length){out.push({s:cur[0].s,e:cur[cur.length-1].e,text:cur.map(w=>w.w).join(' ')});cur=[]}};
+  const flush=()=>{if(cur.length){out.push({s:cur[0].s,e:cur[cur.length-1].e,text:cur.map(w=>w.w).join(' '),ws:packWs(cur.map(w=>w.st))});cur=[]}};
   words.forEach(w=>{const p=cur[cur.length-1];if(p&&w.s-p.e>.6)flush();cur.push(w);
     if(cur.length>=n||/[.!?…]$/.test(w.w)||(/[,;:]$/.test(w.w)&&cur.length>=Math.ceil(n/2)))flush()});
   flush();
@@ -275,14 +285,16 @@ function rrect(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r);
 function drawSub(c,W,H,t){
   const i=segAt(t); if(i<0)return; const seg=segs[i], st=style;
   const k=Math.min(W,H)/1080, fs=st.size*k, words=wordsOf(seg), tx=w=>st.upper?w.toLocaleUpperCase('uk'):w;
+  const mul=o=>o&&o.size?o.size/100:1;
+  const fontOf=o=>((o&&o.weight)||st.weight)+' '+(fs*mul(o))+'px "'+((o&&o.font)||st.font)+'", sans-serif';
   c.save();try{
-  c.font=`${st.weight} ${fs}px "${st.font}", sans-serif`; c.textBaseline='middle';
-  const sp=c.measureText(' ').width, maxW=W*st.width/100, lines=[]; let cur=[],cw=0;
-  words.forEach((w,j)=>{const ww=c.measureText(tx(w.w)).width;
-    if(cur.length&&cw+sp+ww>maxW){lines.push({it:cur,w:cw});cur=[];cw=0}
-    cw+=(cur.length?sp:0)+ww;cur.push({...w,j,ww})});
-  if(cur.length)lines.push({it:cur,w:cw});
-  const lh=fs*1.22, total=lines.length*lh;
+  c.textBaseline='middle';c.font=fontOf(null);
+  const sp=c.measureText(' ').width, maxW=W*st.width/100, lines=[]; let cur=[],cw=0,cm=1;
+  words.forEach((w,j)=>{c.font=fontOf(w.st);const ww=c.measureText(tx(w.w)).width,m=mul(w.st);
+    if(cur.length&&cw+sp+ww>maxW){lines.push({it:cur,w:cw,h:fs*1.22*cm});cur=[];cw=0;cm=1}
+    cw+=(cur.length?sp:0)+ww;cm=Math.max(cm,m);cur.push({...w,j,ww,m})});
+  if(cur.length)lines.push({it:cur,w:cw,h:fs*1.22*cm});
+  const total=lines.reduce((a,L)=>a+L.h,0);
   let top=st.pos==='top'?H*st.offset/100:st.pos==='middle'?(H-total)/2:H-H*st.offset/100-total;
   const age=t-seg.s, left=seg.e-t, a=Math.min(1,age/.18);
   let alpha=1,scale=1,dy=0,visible=words.length;
@@ -293,17 +305,17 @@ function drawSub(c,W,H,t){
   c.globalAlpha=alpha;
   const cx=W/2, cy=top+total/2;
   c.translate(cx,cy+dy);c.scale(scale,scale);c.translate(-cx,-cy);
-  const pad=fs*.28;
-  lines.forEach((L,li)=>{
-    const y=top+lh*li+lh/2; let x=(W-L.w)/2;
+  const pad=fs*.28;let yy=top;
+  lines.forEach(L=>{
+    const lh=L.h,y=yy+lh/2;yy+=lh;let x=(W-L.w)/2;
     if(st.box){c.save();c.globalAlpha=alpha*st.boxOpacity;c.fillStyle=st.boxColor;rrect(c,x-pad,y-lh/2,L.w+pad*2,lh,fs*.18);c.fill();c.restore()}
     L.it.forEach(w=>{
       if(w.j<visible){
-        const on=st.hl&&t>=w.s&&t<w.e, s=tx(w.w);
-        if(on&&st.hlMode==='box'){c.save();c.fillStyle=st.hlColor;rrect(c,x-fs*.14,y-lh*.46,w.ww+fs*.28,lh*.92,fs*.16);c.fill();c.restore()}
+        const o=w.st, on=st.hl&&t>=w.s&&t<w.e, s=tx(w.w), wf=fs*w.m, wl=wf*1.22;c.font=fontOf(o);
+        if(on&&st.hlMode==='box'){c.save();c.fillStyle=st.hlColor;rrect(c,x-wf*.14,y-wl*.46,w.ww+wf*.28,wl*.92,wf*.16);c.fill();c.restore()}
         if(st.shadowBlur>0){c.shadowColor=st.shadowColor;c.shadowBlur=st.shadowBlur*k;c.shadowOffsetY=st.stroke?0:2*k}
-        if(st.stroke>0){c.lineJoin='round';c.lineWidth=st.stroke*k*2;c.strokeStyle=st.strokeColor;c.strokeText(s,x,y);c.shadowBlur=0;c.shadowColor='transparent'}
-        c.fillStyle=on&&st.hlMode==='color'?st.hlColor:st.color;c.fillText(s,x,y);
+        if(st.stroke>0){c.lineJoin='round';c.lineWidth=st.stroke*k*2*w.m;c.strokeStyle=st.strokeColor;c.strokeText(s,x,y);c.shadowBlur=0;c.shadowColor='transparent'}
+        c.fillStyle=on&&st.hlMode==='color'?st.hlColor:((o&&o.color)||st.color);c.fillText(s,x,y);
         c.shadowBlur=0;c.shadowColor='transparent';
       }
       x+=w.ww+sp;
@@ -325,7 +337,7 @@ try{document.fonts.addEventListener('loadingdone',()=>fontVer++)}catch(_){}
 function subKey(t){
   const i=segAt(t);if(i<0)return segs.length?'none':'ph';
   const sg=segs[i],ws=wordsOf(sg),age=t-sg.s,left=sg.e-t;
-  return i+'|'+sg.s+'|'+sg.e+'|'+sg.text+'|'+ws.findIndex(w=>t>=w.s&&t<w.e)+'|'+ws.filter(w=>w.s<=t).length+'|'+((age<.3||left<.15)?Math.round(t*100):0);
+  return i+'|'+sg.s+'|'+sg.e+'|'+sg.text+'|'+JSON.stringify(sg.ws||0)+'|'+ws.findIndex(w=>t>=w.s&&t<w.e)+'|'+ws.filter(w=>w.s<=t).length+'|'+((age<.3||left<.15)?Math.round(t*100):0);
 }
 function frame(){
   requestAnimationFrame(frame);
@@ -406,16 +418,17 @@ document.addEventListener('keydown',e=>{
 
 /* ---------- subtitle list ---------- */
 function renderList(){
-  lastActive=-2;
+  lastActive=-2;if(editSeg&&!segs.includes(editSeg))editSeg=null;
   $('#list').innerHTML=segs.length?segs.map((s,i)=>`<div class="seg" data-i="${i}">
     <div class="segtop"><input class="tin" data-k="s" value="${fmtT(s.s)}" aria-label="Початок"> → <input class="tin" data-k="e" value="${fmtT(s.e)}" aria-label="Кінець">
-    <span class="sp"></span><button data-a="go" title="Перейти">▶</button><button data-a="split" title="Розрізати в поточній позиції">✂</button><button data-a="merge" title="Об'єднати з наступним">⇣</button><button data-a="del" title="Видалити">✕</button></div>
-    <textarea rows="2">${esc(s.text)}</textarea></div>`).join('')
+    <span class="sp"></span><button data-a="edit" title="Редагувати слова"${s===editSeg?' class="on"':''}>✎</button><button data-a="go" title="Перейти">▶</button><button data-a="split" title="Розрізати в поточній позиції">✂</button><button data-a="merge" title="Об'єднати з наступним">⇣</button><button data-a="del" title="Видалити">✕</button></div>
+    <textarea rows="2">${esc(s.text)}</textarea>${s===editSeg?weditHtml(s):''}</div>`).join('')
   :'<div class="empty">Тут з’явиться текст після кнопки «Розпізнати».<br>Його можна буде виправити прямо тут.<br><br>Стиль уже зараз можна вибрати у вкладці «3. Стиль» — на відео видно приклад.</div>';
 }
 const list=$('#list');
 list.addEventListener('focusin',e=>{if(e.target.tagName==='TEXTAREA')snap()});
-list.addEventListener('input',e=>{if(e.target.tagName==='TEXTAREA'){segs[+e.target.closest('.seg').dataset.i].text=e.target.value;save()}});
+list.addEventListener('input',e=>{if(e.target.tagName==='TEXTAREA'){const sg=segs[+e.target.closest('.seg').dataset.i];sg.text=e.target.value;
+  if(sg.ws)sg.ws=packWs(sg.ws.slice(0,wCount(sg)));save();if(sg===editSeg)refreshChips()}});
 list.addEventListener('change',e=>{
   if(!e.target.classList.contains('tin'))return;
   const i=+e.target.closest('.seg').dataset.i,v=parseT(e.target.value);
@@ -424,19 +437,72 @@ list.addEventListener('change',e=>{
   segs.sort((a,b)=>a.s-b.s);save();renderList();
 });
 list.addEventListener('click',e=>{
+  if(e.target.closest('.wedit'))return;
   const b=e.target.closest('button'), row=e.target.closest('.seg'); if(!row)return;
   const i=+row.dataset.i, s=segs[i];
   if(!b){if(!/INPUT|TEXTAREA/.test(e.target.tagName))video.currentTime=s.s+.01;return}
   const a=b.dataset.a;
   if(a==='go'){video.currentTime=s.s+.01;if(MOBILE)showPlayer();return}
+  if(a==='edit'){editSeg=editSeg===s?null:s;wsel=new Set();renderList();if(editSeg)video.currentTime=s.s+.01;return}
   snap();
   if(a==='del')segs.splice(i,1);
-  if(a==='merge'&&segs[i+1]){const n=segs[i+1];segs.splice(i,2,{s:s.s,e:n.e,text:(s.text+' '+n.text).trim()})}
+  if(a==='merge'&&segs[i+1]){const n=segs[i+1];segs.splice(i,2,{s:s.s,e:n.e,text:(s.text+' '+n.text).trim(),ws:packWs([...wordsOf(s),...wordsOf(n)].map(x=>x.st))})}
   if(a==='split'){const w=wordsOf(s);if(w.length<2){hist.pop();return}
     const t=video.currentTime;let cut=(t>s.s&&t<s.e)?w.findIndex(x=>x.s>=t):Math.ceil(w.length/2);
     if(cut<=0)cut=Math.ceil(w.length/2);const mid=w[cut].s;
-    segs.splice(i,1,{s:s.s,e:mid,text:w.slice(0,cut).map(x=>x.w).join(' ')},{s:mid,e:s.e,text:w.slice(cut).map(x=>x.w).join(' ')})}
+    segs.splice(i,1,{s:s.s,e:mid,text:w.slice(0,cut).map(x=>x.w).join(' '),ws:packWs(w.slice(0,cut).map(x=>x.st))},{s:mid,e:s.e,text:w.slice(cut).map(x=>x.w).join(' '),ws:packWs(w.slice(cut).map(x=>x.st))})}
   save();renderList();
+});
+/* ---------- per-word editor (✎): font, size, weight, colour of chosen words ---------- */
+let editSeg=null,wsel=new Set();
+const wCount=sg=>sg.text.trim().split(/\s+/).filter(Boolean).length;
+function chipsHtml(sg){
+  return wordsOf(sg).map((w,j)=>{const o=w.st||{};
+    const css="font-family:'"+esc(o.font||style.font)+"',sans-serif;font-weight:"+(o.weight||style.weight)+";color:"+(o.color||style.color)+";font-size:"+Math.round(Math.min(30,Math.max(11,16*(o.size||100)/100)))+"px";
+    return '<button type="button" class="wchip'+(wsel.has(j)?' on':'')+'" data-j="'+j+'" style="'+css+'">'+esc(style.upper?w.w.toLocaleUpperCase('uk'):w.w)+'</button>'}).join('');
+}
+function weditHtml(sg){
+  const n=wCount(sg);[...wsel].forEach(j=>{if(j>=n)wsel.delete(j)});
+  const first=wsel.size?(sg.ws&&sg.ws[[...wsel][0]])||{}:{};
+  const opt=(v,l,cur)=>'<option value="'+esc(v)+'"'+(String(v)===String(cur||'')?' selected':'')+'>'+esc(l)+'</option>';
+  return '<div class="wedit"><div class="wchips">'+chipsHtml(sg)+'</div>'+
+   '<p class="note" style="margin:0 0 8px">'+(wsel.size?'Виділено слів: '+wsel.size+'. Зміни нижче діють лише на них.':'Натисни на слово (можна на кілька), щоб змінити тільки його. Стиль для всіх субтитрів — у вкладці «Стиль».')+'</p>'+
+   (wsel.size?
+   '<label class="ctl"><span>Шрифт</span><select data-w="font">'+opt('','Як у всіх',first.font)+FONTS.map(f=>opt(f,f,first.font)).join('')+'</select></label>'+
+   '<label class="ctl"><span>Розмір</span><span class="wrow"><input type="range" data-w="size" min="40" max="250" step="5" value="'+(first.size||100)+'"><b class="wval">'+(first.size||100)+'%</b></span></label>'+
+   '<label class="ctl"><span>Товщина</span><select data-w="weight">'+opt('','Як у всіх',first.weight)+[[400,'Звичайний'],[700,'Жирний'],[900,'Дуже жирний']].map(([v,l])=>opt(v,l,first.weight)).join('')+'</select></label>'+
+   '<div class="ctl"><span>Колір</span><span class="wrow"><input type="color" data-w="color" value="'+(first.color||style.color)+'"><button type="button" data-w="nocolor">Як у всіх</button></span></div>'+
+   '<div class="wrow"><button type="button" data-w="all">Виділити всі</button><button type="button" data-w="none">Зняти виділення</button><button type="button" data-w="reset">Скинути вигляд</button></div>'
+   :'<div class="wrow"><button type="button" data-w="all">Виділити всі слова</button><button type="button" data-w="tostyle">Стиль для всіх →</button></div>')+
+  '</div>';
+}
+const wbox=()=>editSeg&&document.querySelector('.seg[data-i="'+segs.indexOf(editSeg)+'"] .wedit');
+function rerenderWedit(){const b=wbox();if(b)b.outerHTML=weditHtml(editSeg)}
+function refreshChips(){const b=wbox();if(b)b.querySelector('.wchips').innerHTML=chipsHtml(editSeg)}
+function setWord(prop,val){
+  const sg=editSeg;if(!sg||!wsel.size)return;const n=wCount(sg),a=Array.from({length:n},(_,j)=>sg.ws&&sg.ws[j]||null);
+  wsel.forEach(j=>{const o={...(a[j]||{})};if(val===''||val==null)delete o[prop];else o[prop]=val;a[j]=Object.keys(o).length?o:null;
+    if(prop==='font'||prop==='weight')document.fonts.load((o.weight||style.weight)+' 40px "'+(o.font||style.font)+'"','Привіт ЇЄҐ').then(()=>fontVer++).catch(()=>{})});
+  sg.ws=packWs(a);save();refreshChips();
+}
+list.addEventListener('focusin',e=>{if(e.target.closest('.wedit')&&e.target.dataset.w)snap()});
+list.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.w;if(!k||!e.target.closest('.wedit'))return;
+  if(k==='size'){const v=+e.target.value;setWord('size',v===100?'':v);const b=e.target.parentNode.querySelector('.wval');if(b)b.textContent=v+'%'}
+  if(k==='color')setWord('color',e.target.value);
+});
+list.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.w;if(!k||!e.target.closest('.wedit'))return;
+  if(k==='font')setWord('font',e.target.value);
+  if(k==='weight')setWord('weight',e.target.value?+e.target.value:'');
+});
+list.addEventListener('click',e=>{if(!editSeg||!e.target.closest('.wedit'))return;
+  const chip=e.target.closest('.wchip');
+  if(chip){const j=+chip.dataset.j;wsel.has(j)?wsel.delete(j):wsel.add(j);rerenderWedit();return}
+  const b=e.target.closest('button[data-w]');if(!b)return;const k=b.dataset.w;
+  if(k==='all'){wsel=new Set(wordsOf(editSeg).map((_,j)=>j));rerenderWedit()}
+  if(k==='none'){wsel=new Set();rerenderWedit()}
+  if(k==='nocolor'){setWord('color','');rerenderWedit()}
+  if(k==='reset'){snap();['font','size','weight','color'].forEach(p=>setWord(p,''));rerenderWedit()}
+  if(k==='tostyle'){showTab('style');document.querySelector('.tabs').scrollIntoView({behavior:'smooth',block:'start'})}
 });
 function undo(){if(!hist.length)return;segs=JSON.parse(hist.pop());save();renderList()}
 $('#undoBtn').onclick=undo;
