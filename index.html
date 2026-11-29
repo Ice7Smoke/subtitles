@@ -193,7 +193,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg)}
       <div class="presets" id="presets"></div>
       <div id="controls"></div>
       <button id="regroupBtn" style="width:100%;margin-top:4px">Перерозбити субтитри за кількістю слів</button>
-      <p class="note">Зміни стилю одразу видно на відео. «Перерозбити» переставляє межі субтитрів, текст зберігається.</p>
+      <p class="note">Зміни стилю одразу видно на відео. Субтитр можна перетягнути пальцем прямо на відео. «Перерозбити» переставляє межі субтитрів, текст зберігається.</p>
     </div>
     <div class="export">
       <button class="pri" id="expBtn" disabled>Зберегти відео з субтитрами</button>
@@ -215,7 +215,7 @@ const $=s=>document.querySelector(s);
 const video=$('#video'), view=$('#view'), vctx=view.getContext('2d');
 const FONTS=['Montserrat','Roboto','Rubik','Unbounded','Oswald','Exo 2','Nunito','Manrope','Comfortaa','Ubuntu','PT Serif','Playfair Display','Yeseva One','Russo One','Lobster','Pacifico','Caveat','Bad Script','Marck Script','Amatic SC','Press Start 2P'];
 const FSIZE={'Press Start 2P':12,'Unbounded':17,'Russo One':19,'Amatic SC':26,'Exo 2':20,'Yeseva One':20,'Comfortaa':18,'Playfair Display':18,'Pacifico':17,'Marck Script':19,'Lobster':20};
-const DEF={font:'Montserrat',weight:900,size:72,upper:true,color:'#ffffff',stroke:8,strokeColor:'#000000',shadowBlur:10,shadowColor:'#000000',box:false,boxColor:'#000000',boxOpacity:.6,hl:true,hlMode:'color',hlColor:'#ffe600',anim:'pop',pos:'bottom',offset:22,width:86,maxWords:3};
+const DEF={font:'Montserrat',weight:900,size:72,upper:true,color:'#ffffff',stroke:8,strokeColor:'#000000',shadowBlur:10,shadowColor:'#000000',box:false,boxColor:'#000000',boxOpacity:.6,hl:true,hlMode:'color',hlColor:'#ffe600',anim:'pop',pos:'bottom',x:50,y:80,offset:22,width:86,maxWords:3};
 const PRESETS={
   'TikTok':{},
   'Класика':{font:'Roboto',weight:700,size:52,upper:false,stroke:0,shadowBlur:0,box:true,boxOpacity:.65,hl:false,anim:'fade',offset:8,maxWords:8},
@@ -241,7 +241,9 @@ const CTRL=[
  ['hlMode','Як підсвічувати','select',[['color','Колір слова'],['box','Плашка під словом']]],
  ['hlColor','Колір підсвітки','color'],
  ['anim','Ефект появи','select',[['none','Без ефекту'],['fade','Плавна поява'],['pop','Вискакування'],['slide','Виїзд знизу'],['type','Слово за словом']]],
- ['pos','Положення','select',[['bottom','Знизу'],['middle','По центру'],['top','Зверху']]],
+ ['pos','Положення','select',[['bottom','Знизу'],['middle','По центру'],['top','Зверху'],['free','Вручну (повзунки X / Y)']]],
+ ['x','По горизонталі X, %','range',0,100,1],
+ ['y','По вертикалі Y, %','range',0,100,1],
  ['offset','Відступ від краю, %','range',0,45,1],
  ['width','Ширина рядка, %','range',40,100,1],
  ['maxWords','Слів у субтитрі','range',1,12,1],
@@ -298,7 +300,10 @@ function drawSub(c,W,H,t){
     cw+=(cur.length?sp:0)+ww;cm=Math.max(cm,m);cur.push({...w,j,ww,e})});
   if(cur.length)lines.push({it:cur,w:cw,h:fs*1.22*cm});
   const total=lines.reduce((a,L)=>a+L.h,0);
-  let top=st.pos==='top'?H*st.offset/100:st.pos==='middle'?(H-total)/2:H-H*st.offset/100-total;
+  let top=st.pos==='top'?H*st.offset/100:st.pos==='middle'?(H-total)/2:st.pos==='free'?H*(st.y??80)/100-total/2:H-H*st.offset/100-total;
+  if(st.pos==='free')top=Math.max(0,Math.min(H-total,top));
+  const Lmax=Math.max(0,...lines.map(L=>L.w)),px=fs*.3;let xc=W*(st.x??50)/100;xc=Lmax+px*2>=W?W/2:Math.max(Lmax/2+px,Math.min(W-Lmax/2-px,xc));
+  c.canvas.__box=[xc-Lmax/2-px,top,xc+Lmax/2+px,top+total];
   const age=t-seg.s, left=seg.e-t, a=Math.min(1,age/.18);
   let alpha=1,scale=1,dy=0,visible=words.length;
   if(st.anim==='fade')alpha=Math.min(a,Math.min(1,left/.12));
@@ -306,11 +311,11 @@ function drawSub(c,W,H,t){
   if(st.anim==='slide'){dy=(1-(1-Math.pow(1-a,3)))*fs*.7;alpha=a}
   if(st.anim==='type')visible=Math.max(1,words.filter(w=>w.s<=t).length);
   c.globalAlpha=alpha;
-  const cx=W/2, cy=top+total/2;
+  const cx=xc, cy=top+total/2;
   c.translate(cx,cy+dy);c.scale(scale,scale);c.translate(-cx,-cy);
   const pad=fs*.28;let yy=top;
   lines.forEach(L=>{
-    const lh=L.h,y=yy+lh/2;yy+=lh;let x=(W-L.w)/2;
+    const lh=L.h,y=yy+lh/2;yy+=lh;let x=xc-L.w/2;
     if(st.box){c.save();c.globalAlpha=alpha*st.boxOpacity;c.fillStyle=st.boxColor;rrect(c,x-pad,y-lh/2,L.w+pad*2,lh,fs*.18);c.fill();c.restore()}
     L.it.forEach(w=>{
       if(w.j<visible){
@@ -349,7 +354,7 @@ function frame(){
   try{if(V.videoWidth){
     const t=V.currentTime,k=subKey(t)+'|'+JSON.stringify(style)+'|'+view.width+'x'+view.height+'|'+fontVer;
     if(k!==lastKey){lastKey=k;
-      vctx.setTransform(1,0,0,1,0,0);vctx.globalAlpha=1;vctx.clearRect(0,0,view.width,view.height);
+      view.__box=null;vctx.setTransform(1,0,0,1,0,0);vctx.globalAlpha=1;vctx.clearRect(0,0,view.width,view.height);
       if(segs.length)drawSub(vctx,view.width,view.height,t);
       else{const keep=segs;segs=[{s:-1,e:1e9,text:'Тут буде ваш субтитр'}];try{drawSub(vctx,view.width,view.height,t)}finally{segs=keep}}}
     syncTime();
@@ -407,7 +412,26 @@ const toggle=async()=>{
   if(!video.paused&&video.currentTime===t2)status('Відео не рухається (готовність '+video.readyState+', мережа '+video.networkState+(video.error?', помилка '+video.error.code:'')+(srcNode?', WebAudio':'')+'). Надішли цей текст розробнику.');
   else status(prev);
 };
-$('#play').onclick=toggle; video.onclick=toggle;
+$('#play').onclick=toggle; video.onclick=()=>{if(dragged){dragged=false;return}toggle()};
+/* drag the subtitle with a finger or the mouse right on the video */
+let drag=null,dragged=false;
+function subHit(cx,cy){const b=view.__box,r=view.getBoundingClientRect();if(!b||!r.width)return null;
+  const x=(cx-r.left)*view.width/r.width,y=(cy-r.top)*view.height/r.height,m=view.width*.04;
+  return x>=b[0]-m&&x<=b[2]+m&&y>=b[1]-m&&y<=b[3]+m?r:null}
+function syncPosCtl(){if(wmode)return;[['x',style.x],['y',style.y],['pos',style.pos]].forEach(([k,v])=>{const el=$('#c-'+k);if(el)el.value=v})}
+function dragStart(cx,cy){if(exporting||!video.videoWidth)return false;const r=subHit(cx,cy);if(!r)return false;const b=view.__box;
+  drag={x0:cx,y0:cy,sx:style.x??50,sy:style.pos==='free'?(style.y??80):(b[1]+b[3])/2/view.height*100,r,moved:false};return true}
+function dragMove(cx,cy){if(!drag)return;const dx=cx-drag.x0,dy=cy-drag.y0;if(!drag.moved&&Math.hypot(dx,dy)<6)return;drag.moved=true;
+  style.x=Math.round(Math.max(0,Math.min(100,drag.sx+dx/drag.r.width*100)));style.y=Math.round(Math.max(0,Math.min(100,drag.sy+dy/drag.r.height*100)));style.pos='free';syncPosCtl()}
+function dragEnd(){const m=drag&&drag.moved;if(m){dragged=true;setTimeout(()=>dragged=false,400);save()}drag=null;return m}
+const pl=$('#player');
+pl.addEventListener('touchstart',e=>{if(e.touches.length===1&&dragStart(e.touches[0].clientX,e.touches[0].clientY))e.preventDefault()},{passive:false});
+pl.addEventListener('touchmove',e=>{if(drag){e.preventDefault();dragMove(e.touches[0].clientX,e.touches[0].clientY)}},{passive:false});
+pl.addEventListener('touchend',e=>{if(drag){e.preventDefault();if(!dragEnd())toggle()}});
+pl.addEventListener('touchcancel',()=>{drag=null});
+pl.addEventListener('mousedown',e=>{if(dragStart(e.clientX,e.clientY))e.preventDefault()});
+window.addEventListener('mousemove',e=>dragMove(e.clientX,e.clientY));
+window.addEventListener('mouseup',()=>{dragEnd()});
 const showPlayer=()=>{const r=$('#stage').getBoundingClientRect();if(r.top<56||r.bottom>innerHeight)$('#stage').scrollIntoView({block:'start'})};
 $('#previewBtn').onclick=()=>{if(!video.src)return;video.pause();video.currentTime=0;showPlayer();toggle()};
 $('#seek').oninput=e=>{dragging=true;video.currentTime=+e.target.value};
@@ -543,6 +567,7 @@ function renderControls(){
 $('#controls').addEventListener('input',e=>{
   const k=e.target.id.slice(2),def=CTRL.find(c=>c[0]===k);if(!def)return;
   const t=def[2];setVal(k,t==='check'?e.target.checked:(t==='range'||k==='weight')?+e.target.value:e.target.value);
+  if(!wmode&&k==='y'&&style.pos!=='free'){style.pos='free';const p=$('#c-pos');if(p)p.value='free'}
   if(k==='font'||k==='weight')loadFont();if(k==='weight'||k==='upper')refreshFonts();save();
 });
 $('#controls').addEventListener('click',e=>{const b=e.target.closest('.fcard');if(!b)return;setVal('font',b.dataset.font);loadFont();refreshFonts();save()});
