@@ -6,7 +6,7 @@
 <title>Субтитри — розпізнавання і вшивання</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=Montserrat:wght@400;700;900&family=Roboto:wght@400;700;900&family=Rubik:wght@400;700;900&family=Unbounded:wght@400;700;900&family=Oswald:wght@400;700&family=Comfortaa:wght@400;700&family=Lobster&family=Caveat:wght@400;700&family=Russo+One&family=Press+Start+2P&family=Ubuntu:wght@400;700&family=PT+Serif:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=Montserrat:wght@400;700;900&family=Roboto:wght@400;700;900&family=Rubik:wght@400;700;900&family=Unbounded:wght@400;700;900&family=Oswald:wght@400;700&family=Comfortaa:wght@400;700&family=Lobster&family=Caveat:wght@400;700&family=Russo+One&family=Press+Start+2P&family=Ubuntu:wght@400;700&family=PT+Serif:wght@400;700&family=Exo+2:wght@400;700;900&family=Nunito:wght@400;700;900&family=Playfair+Display:wght@400;700;900&family=Amatic+SC:wght@400;700&family=Bad+Script&family=Marck+Script&family=Yeseva+One&family=Pacifico&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#111214;--panel:#1a1b1f;--line:#2a2c32;--ink:#eceef2;--dim:#9a9ea8;--acc:#ff5a36;--acc2:#ffd400}
 *{box-sizing:border-box;min-width:0}
@@ -62,7 +62,14 @@ header .sp{flex:1}
 .seg textarea{width:100%;resize:vertical;min-height:44px}
 .empty{color:var(--dim);text-align:center;padding:30px 10px}
 .ctl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:center;margin-bottom:10px;font-size:14px}
-.ctl span{color:var(--dim)}
+.ctl>span{color:var(--dim)}
+.ctl-wide{grid-template-columns:minmax(0,1fr)!important}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
+.fcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:8px 10px;min-height:68px;background:#141518}
+.fcard small{font:600 12px/1.2 Manrope,sans-serif;color:var(--dim)}
+.fcard span{line-height:1.25;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.fcard.on{border-color:var(--acc);background:#2a1712}
+.fcard.on small{color:var(--acc)}
 .ctl input[type=range]{accent-color:var(--acc);width:100%}
 .ctl input[type=color]{width:52px;height:34px;border:1px solid var(--line);background:none;border-radius:8px;padding:2px}
 .ctl input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
@@ -176,7 +183,8 @@ header{position:sticky;top:0;z-index:5;background:var(--bg)}
 {
 const $=s=>document.querySelector(s);
 const video=$('#video'), view=$('#view'), vctx=view.getContext('2d');
-const FONTS=['Montserrat','Roboto','Rubik','Unbounded','Oswald','Manrope','Comfortaa','Ubuntu','PT Serif','Russo One','Lobster','Caveat','Press Start 2P'];
+const FONTS=['Montserrat','Roboto','Rubik','Unbounded','Oswald','Exo 2','Nunito','Manrope','Comfortaa','Ubuntu','PT Serif','Playfair Display','Yeseva One','Russo One','Lobster','Pacifico','Caveat','Bad Script','Marck Script','Amatic SC','Press Start 2P'];
+const FSIZE={'Press Start 2P':12,'Unbounded':17,'Russo One':19,'Amatic SC':26,'Exo 2':20,'Yeseva One':20};
 const DEF={font:'Montserrat',weight:900,size:72,upper:true,color:'#ffffff',stroke:8,strokeColor:'#000000',shadowBlur:10,shadowColor:'#000000',box:false,boxColor:'#000000',boxOpacity:.6,hl:true,hlMode:'color',hlColor:'#ffe600',anim:'pop',pos:'bottom',offset:22,width:86,maxWords:3};
 const PRESETS={
   'TikTok':{},
@@ -187,7 +195,7 @@ const PRESETS={
   'Рукопис':{font:'Caveat',weight:700,size:86,upper:false,stroke:0,shadowBlur:8,hl:false,anim:'type',maxWords:6}
 };
 const CTRL=[
- ['font','Шрифт','select',FONTS.map(f=>[f,f])],
+ ['font','Шрифт','fonts'],
  ['weight','Товщина','select',[[400,'Звичайний'],[700,'Жирний'],[900,'Дуже жирний']]],
  ['size','Розмір','range',24,150,1],
  ['upper','Великі літери','check'],
@@ -406,7 +414,7 @@ $('#srtFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const r=
 
 /* ---------- style panel ---------- */
 $('#presets').innerHTML=Object.keys(PRESETS).map(n=>`<button data-p="${esc(n)}">${esc(n)}</button>`).join('');
-$('#presets').onclick=e=>{const n=e.target.dataset.p;if(!n)return;style={...DEF,...PRESETS[n]};renderControls();loadFont();save()};
+$('#presets').onclick=e=>{const n=e.target.dataset.p;if(!n)return;style={...DEF,...PRESETS[n]};renderControls();refreshFonts();loadFont();save()};
 function renderControls(){
   $('#controls').innerHTML=CTRL.map(([k,l,type,a,b,step])=>{
     const v=style[k];let inp='';
@@ -414,15 +422,22 @@ function renderControls(){
     if(type==='range')inp=`<input id="c-${k}" type="range" min="${a}" max="${b}" step="${step}" value="${v}">`;
     if(type==='check')inp=`<input id="c-${k}" type="checkbox"${v?' checked':''}>`;
     if(type==='color')inp=`<input id="c-${k}" type="color" value="${v}">`;
+    if(type==='fonts')return `<div class="ctl ctl-wide"><span>${l}</span><div class="fgrid" role="radiogroup" aria-label="Шрифт">${FONTS.map(f=>`<button type="button" class="fcard" data-font="${esc(f)}" role="radio"><small>${esc(f)}</small><span style="font-family:'${esc(f)}',sans-serif;font-size:${FSIZE[f]||22}px"></span></button>`).join('')}</div></div>`;
     return `<label class="ctl"><span>${l}</span>${inp}</label>`}).join('');
 }
 $('#controls').addEventListener('input',e=>{
   const k=e.target.id.slice(2),def=CTRL.find(c=>c[0]===k);if(!def)return;
   const t=def[2];style[k]=t==='check'?e.target.checked:(t==='range'||k==='weight')?+e.target.value:e.target.value;
-  if(k==='font'||k==='weight')loadFont();save();
+  if(k==='font'||k==='weight')loadFont();if(k==='weight'||k==='upper')refreshFonts();save();
 });
+$('#controls').addEventListener('click',e=>{const b=e.target.closest('.fcard');if(!b)return;style.font=b.dataset.font;loadFont();refreshFonts();save()});
+function refreshFonts(){
+  const word=style.upper?'АВТОНОМІЯ':'Автономія';
+  document.querySelectorAll('.fcard').forEach(b=>{const on=b.dataset.font===style.font;b.classList.toggle('on',on);b.setAttribute('aria-checked',on);
+    const sp=b.lastElementChild;sp.textContent=word;sp.style.fontWeight=style.weight});
+}
 function loadFont(){document.fonts.load(`${style.weight} 40px "${style.font}"`,'Привіт ЇЄҐ').catch(()=>{})}
-renderControls();loadFont();
+renderControls();refreshFonts();loadFont();
 const showTab=t=>{document.querySelectorAll('.tabs button,.pane').forEach(x=>x.classList.remove('on'));
   document.querySelector(`.tabs button[data-tab="${t}"]`).classList.add('on');$('#pane-'+t).classList.add('on')};
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
