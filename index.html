@@ -443,7 +443,7 @@ list.addEventListener('click',e=>{
   if(!b){if(!/INPUT|TEXTAREA/.test(e.target.tagName))video.currentTime=s.s+.01;return}
   const a=b.dataset.a;
   if(a==='go'){video.currentTime=s.s+.01;if(MOBILE)showPlayer();return}
-  if(a==='edit'){editSeg=editSeg===s?null:s;wsel=new Set();renderList();if(editSeg)video.currentTime=s.s+.01;return}
+  if(a==='edit'){editSeg=editSeg===s?null:s;wsel=new Set();renderList();if(editSeg)video.currentTime=Math.min(s.s+.4,(s.s+s.e)/2);return}
   snap();
   if(a==='del')segs.splice(i,1);
   if(a==='merge'&&segs[i+1]){const n=segs[i+1];segs.splice(i,2,{s:s.s,e:n.e,text:(s.text+' '+n.text).trim(),ws:packWs([...wordsOf(s),...wordsOf(n)].map(x=>x.st))})}
