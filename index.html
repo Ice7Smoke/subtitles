@@ -125,6 +125,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg)}
         </label>
         <label>Модель
           <select id="model">
+            <option value="onnx-community/whisper-tiny">Найлегша (tiny)</option>
             <option value="onnx-community/whisper-base">Швидка (base)</option>
             <option value="onnx-community/whisper-small" selected>Збалансована (small)</option>
             <option value="onnx-community/whisper-large-v3-turbo">Найточніша (large-v3-turbo)</option>
@@ -219,7 +220,7 @@ const CTRL=[
 
 const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const MOBILE=IOS||/Android/i.test(navigator.userAgent);
-let sharedCtx=null;
+let sharedCtx=null,srcNode=null,capturing=false;
 const audioCtx=()=>sharedCtx||(sharedCtx=new (window.AudioContext||window.webkitAudioContext)());
 if(MOBILE){$('#model').value='onnx-community/whisper-base';$('#quality').value='1080';
   $('#dropTitle').textContent='Вибери відео з галереї';$('#dropHint').textContent='Натисни тут → «Медіатека» або «Вибрати файл». Підходять відео з айфона (MOV, HEVC).'}
@@ -296,20 +297,24 @@ function drawSub(c,W,H,t){
 
 /* ---------- preview loop ---------- */
 let lastActive=-2;
+let dragging=false;
+function syncTime(){
+  const d=video.duration||0;$('#time').textContent=fmtT(video.currentTime)+' / '+fmtT(d);
+  if(!dragging)$('#seek').value=video.currentTime;
+}
 function frame(){
-  if(video.videoWidth){
+  requestAnimationFrame(frame);
+  try{if(video.videoWidth){
     vctx.clearRect(0,0,view.width,view.height);
     if(segs.length)drawSub(vctx,view.width,view.height,video.currentTime);
     else{const keep=segs;segs=[{s:-1,e:1e9,text:'Тут буде ваш субтитр'}];drawSub(vctx,view.width,view.height,video.currentTime);segs=keep}
-    const d=video.duration||0;$('#time').textContent=fmtT(video.currentTime)+' / '+fmtT(d);
-    if(document.activeElement!==$('#seek'))$('#seek').value=video.currentTime;
+    syncTime();
     const ai=segAt(video.currentTime);
     if(ai!==lastActive){document.querySelectorAll('.seg.on').forEach(e=>e.classList.remove('on'));
       const el=document.querySelector(`.seg[data-i="${ai}"]`);
       if(el){el.classList.add('on');if(!video.paused&&!document.activeElement.closest?.('#list'))el.scrollIntoView({block:'nearest'})}
       lastActive=ai}
-  }
-  requestAnimationFrame(frame);
+  }}catch(err){}
 }
 requestAnimationFrame(frame);
 
@@ -334,9 +339,12 @@ const drop=$('#stage');
 drop.addEventListener('dragover',e=>{e.preventDefault();$('#drop').classList.add('over')});
 drop.addEventListener('dragleave',()=>$('#drop').classList.remove('over'));
 drop.addEventListener('drop',e=>{e.preventDefault();$('#drop').classList.remove('over');loadFile(e.dataTransfer.files[0])});
-const toggle=()=>{if(exporting)return;video.paused?video.play():video.pause()};
+const toggle=()=>{if(exporting||capturing)return;if(sharedCtx)sharedCtx.resume();video.paused?video.play():video.pause()};
 $('#play').onclick=toggle; video.onclick=toggle;
-$('#seek').oninput=e=>video.currentTime=+e.target.value;
+$('#seek').oninput=e=>{dragging=true;video.currentTime=+e.target.value};
+['pointerdown','touchstart','mousedown'].forEach(ev=>$('#seek').addEventListener(ev,()=>dragging=true,{passive:true}));
+['pointerup','touchend','touchcancel','mouseup','change'].forEach(ev=>(ev==='change'?$('#seek'):window).addEventListener(ev,()=>{dragging=false;$('#seek').blur()},{passive:true}));
+['timeupdate','seeked','durationchange'].forEach(ev=>video.addEventListener(ev,syncTime));
 document.addEventListener('keydown',e=>{
   const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if(e.code==='Space'&&!typing&&video.src){e.preventDefault();toggle()}
@@ -486,26 +494,31 @@ async function decodeAudio(f){
   const ch=[];for(let i=0;i<dec.numberOfChannels;i++)ch.push(dec.getChannelData(i));
   return to16k(ch,dec.sampleRate);
 }
-/* Fallback: play the video silently and record its sound in real time.
-   The element is created and unlocked inside the click, as iPhone requires. */
-function prepCapture(f){
-  const ac=audioCtx(),v=document.createElement('video');
-  v.playsInline=true;v.setAttribute('playsinline','');v.preload='auto';v.src=URL.createObjectURL(f);
-  const src=ac.createMediaElementSource(v),proc=ac.createScriptProcessor(4096,2,2),mute=ac.createGain();mute.gain.value=0;
-  src.connect(proc);proc.connect(mute);mute.connect(ac.destination);
-  v.play().then(()=>{v.pause();v.currentTime=0}).catch(()=>{});
-  return {v,proc,ac};
+function ensureSrc(){const ac=audioCtx();if(!srcNode){srcNode=ac.createMediaElementSource(video);srcNode.connect(ac.destination)}return ac}
+/* Play the (already loaded) video silently and record its sound in real time.
+   Uses little memory, so it is the default on iPhone. Must be started inside the tap. */
+function startCapture(){
+  const ac=ensureSrc(),proc=ac.createScriptProcessor(4096,2,2),mute=ac.createGain();mute.gain.value=0;
+  srcNode.disconnect();srcNode.connect(proc);proc.connect(mute);mute.connect(ac.destination);
+  const cap={ac,proc,L:[],R:[],on:false};
+  proc.onaudioprocess=e=>{if(!cap.on||video.paused||video.seeking)return;cap.L.push(new Float32Array(e.inputBuffer.getChannelData(0)));cap.R.push(new Float32Array(e.inputBuffer.getChannelData(1)))};
+  capturing=true;video.pause();video.currentTime=0;cap.p=video.play();ac.resume();
+  return cap;
 }
-async function captureAudio({v,proc,ac}){
-  if(v.readyState<1)await new Promise((r,j)=>{v.onloadedmetadata=r;v.onerror=()=>j(new Error('Відео не відкривається'))});
-  const L=[],R=[];
-  proc.onaudioprocess=e=>{if(v.paused)return;L.push(new Float32Array(e.inputBuffer.getChannelData(0)));R.push(new Float32Array(e.inputBuffer.getChannelData(1)))};
-  v.currentTime=0;await ac.resume();await v.play();
-  await new Promise(r=>{v.onended=r;const t=setInterval(()=>{if(v.ended){clearInterval(t);r()}
-    status(`Зчитую звук: ${Math.round(v.currentTime/v.duration*100)}% (це займає стільки ж часу, скільки триває відео)`);prog(v.currentTime/v.duration)},500)});
-  proc.onaudioprocess=null;URL.revokeObjectURL(v.src);
+function stopCapture(cap){
+  if(!cap)return;cap.on=false;capturing=false;video.pause();
+  try{cap.proc.onaudioprocess=null;cap.proc.disconnect();srcNode.disconnect();srcNode.connect(cap.ac.destination)}catch(_){}
+}
+async function captureMain(cap){
+  await cap.p;await cap.ac.resume();cap.on=true;
+  await new Promise(r=>{const t=setInterval(()=>{
+    status(`Зчитую звук: ${Math.round(video.currentTime/video.duration*100)}% — відео програється без звуку, не блокуй екран`);prog(video.currentTime/video.duration);
+    if(video.ended||video.currentTime>=video.duration-.05){clearInterval(t);r()}},300)});
+  stopCapture(cap);
   const join=a=>{const o=new Float32Array(a.reduce((s,x)=>s+x.length,0));let k=0;a.forEach(x=>{o.set(x,k);k+=x.length});return o};
-  return to16k([join(L),join(R)],ac.sampleRate);
+  const L=join(cap.L),R=join(cap.R);cap.L=cap.R=null;
+  /* stretch to the exact video length so subtitle times don't drift */
+  return to16k([L,R],L.length/(video.duration||L.length/cap.ac.sampleRate));
 }
 function cutPoints(a,sr=16000,max=28){
   const pts=[0];let p=0;const win=sr*.1|0;
@@ -519,15 +532,16 @@ const rms=a=>{let e=0;for(let i=0;i<a.length;i+=8)e+=a[i]*a[i];return Math.sqrt(
 $('#asrBtn').onclick=async()=>{
   if(!file)return;const btn=$('#asrBtn');btn.disabled=true;$('#expBtn').disabled=true;video.pause();
   const t0=Date.now();
-  const cap=prepCapture(file); audioCtx().resume();
+  let cap=IOS?startCapture():null;
+  const model=$('#model').value,lang=$('#lang').value;let device=$('#device').value;
+  ls.set('subs:busy',{t:Date.now(),model});
   try{
     status('Витягую звук з відео…');prog(0);
     let audio=null;
-    if(!(IOS&&file.size>250*1048576)){try{audio=await decodeAudio(file)}catch(e){audio=null}}
-    if(!audio||!audio.length){try{audio=await captureAudio(cap)}catch(e){throw new Error('Не вдалося прочитати звук з цього файлу. Спробуй інше відео або імпортуй готовий .srt.')}}
-    try{cap.proc.disconnect();cap.v.removeAttribute('src');cap.v.load()}catch(_){}
-    const model=$('#model').value,lang=$('#lang').value;let device=$('#device').value;
-    if(device==='auto')device=('gpu' in navigator)?'webgpu':'wasm';
+    if(!cap){try{audio=await decodeAudio(file)}catch(e){audio=null}}
+    if(!audio||!audio.length){try{cap=cap||startCapture();audio=await captureMain(cap)}catch(e){stopCapture(cap);throw new Error('Не вдалося прочитати звук з цього файлу. Спробуй інше відео або імпортуй готовий .srt.')}}
+    video.currentTime=0;
+    if(device==='auto')device=(!IOS&&'gpu' in navigator)?'webgpu':'wasm';
     status('Готую модель…');
     try{await call({type:'load',model,device})}
     catch(e){if(device!=='webgpu')throw e;device='wasm';status('Відеокарта не підійшла, перемикаюсь на процесор…');await call({type:'load',model,device})}
@@ -544,18 +558,19 @@ $('#asrBtn').onclick=async()=>{
     if(MOBILE&&segs.length)document.querySelector('.tabs').scrollIntoView({behavior:'smooth',block:'start'});
     status(segs.length?`Готово: ${segs.length} субтитрів за ${Math.round((Date.now()-t0)/1000)} с. Перевір текст ${MOBILE?'нижче':'праворуч'}.`:'Мову не знайдено. Перевір, чи є у відео звук.');
   }catch(e){status('Помилка: '+e.message);prog(0)}
+  stopCapture(cap);try{localStorage.removeItem('subs:busy')}catch(_){}
+  if(MOBILE&&W){W.terminate();W=null;pend=null}
   btn.disabled=false;$('#expBtn').disabled=false;
 };
 
 /* ---------- export video with burned-in subtitles ---------- */
-let srcNode=null,cancelExp=false,lastFile=null;
+let cancelExp=false,lastFile=null;
 $('#expBtn').onclick=async()=>{
   if(exporting){cancelExp=true;video.pause();return}
   if(!video.videoWidth)return;
   /* iPhone: start playback inside the tap so later play() is allowed */
   video.play().catch(()=>{});video.pause();
-  const actx=audioCtx();actx.resume();
-  if(!srcNode){srcNode=actx.createMediaElementSource(video);srcNode.connect(actx.destination)}
+  const actx=ensureSrc();actx.resume();
   const q=+$('#quality').value,vw=video.videoWidth,vh=video.videoHeight,sc=q?Math.min(1,q/Math.min(vw,vh)):1;
   const Wd=Math.round(vw*sc/2)*2,Hd=Math.round(vh*sc/2)*2,cv=document.createElement('canvas');cv.width=Wd;cv.height=Hd;const cx=cv.getContext('2d');
   const dest=actx.createMediaStreamDestination();srcNode.disconnect();srcNode.connect(dest);
@@ -592,6 +607,11 @@ $('#shareBtn').onclick=async()=>{
   catch(e){if(e.name!=='AbortError'){dl(lastFile,lastFile.name);status('Поділитися не вийшло, тому файл збережено в «Файли» → «Завантаження».')}}
 };
 
+{const b=ls.get('subs:busy');if(b&&Date.now()-b.t<3600e3){
+  try{localStorage.removeItem('subs:busy')}catch(_){}
+  status('Минулого разу сторінка перезавантажилась під час розпізнавання — телефону забракло пам’яті. Вибери відео ще раз і спробуй модель «Найлегша (tiny)» або коротше відео (до 1–2 хв). Закрий інші вкладки Safari.');
+  if(MOBILE)$('#model').value=b.model==='onnx-community/whisper-tiny'?b.model:'onnx-community/whisper-tiny';
+}}
 renderList();
 }
 </script>
