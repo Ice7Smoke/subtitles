@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; worker-src 'self' blob:; connect-src 'self' blob: data: https://api.groq.com https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Субтитри — розпізнавання і вшивання</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=Montserrat:wght@400;700;900&family=Roboto:wght@400;700;900&family=Rubik:wght@400;700;900&family=Unbounded:wght@400;700;900&family=Oswald:wght@400;700&family=Comfortaa:wght@400;700&family=Lobster&family=Caveat:wght@400;700&family=Russo+One&family=Press+Start+2P&family=Ubuntu:wght@400;700&family=PT+Serif:wght@400;700&family=Exo+2:wght@400;700;900&family=Nunito:wght@400;700;900&family=Playfair+Display:wght@400;700;900&family=Amatic+SC:wght@400;700&family=Bad+Script&family=Marck+Script&family=Yeseva+One&family=Pacifico&display=swap" rel="stylesheet">
+<!-- fonts load without blocking the first paint -->
+<link id="gfcss" rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=Montserrat:wght@400;700;900&family=Roboto:wght@400;700;900&family=Rubik:wght@400;700;900&family=Unbounded:wght@400;700;900&family=Oswald:wght@400;700&family=Comfortaa:wght@400;700&family=Lobster&family=Caveat:wght@400;700&family=Russo+One&family=Press+Start+2P&family=Ubuntu:wght@400;700&family=PT+Serif:wght@400;700&family=Exo+2:wght@400;700;900&family=Nunito:wght@400;700;900&family=Playfair+Display:wght@400;700;900&family=Amatic+SC:wght@400;700&family=Bad+Script&family=Marck+Script&family=Yeseva+One&family=Pacifico&display=swap">
 <style>
 :root{--bg:#111214;--panel:#1a1b1f;--line:#2a2c32;--ink:#eceef2;--dim:#9a9ea8;--acc:#ff5a36;--acc2:#ffd400}
 *{box-sizing:border-box;min-width:0}
@@ -17,10 +19,11 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-
 button,select,input,textarea{font:inherit;color:inherit}
 button{background:#25272d;border:1px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer;min-height:40px}
 button:hover{border-color:#4a4d56}
-button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:800}
 button:disabled{opacity:.45;cursor:not-allowed}
-select,input[type=text],input[type=number],textarea{background:#101114;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:15px}
+button.on{border-color:var(--acc);color:var(--acc)}
+select,input[type=text],input[type=number],input[type=password],textarea{background:#101114;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:16px}
 header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 header h1{font-size:20px;margin:0;font-weight:800;letter-spacing:-.01em}
 header h1 b{color:var(--acc)}
@@ -38,6 +41,8 @@ header .sp{flex:1}
 .drop span{color:var(--dim)}
 .transport{display:flex;align-items:center;gap:12px}
 .transport input[type=range]{flex:1;accent-color:var(--acc)}
+.transport2{display:flex;gap:8px;flex-wrap:wrap;margin-top:-6px}
+.transport2 button{min-height:34px;padding:4px 10px;font-size:13px}
 .time{font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
 .card h2{font-size:15px;margin:0 0 10px;font-weight:800}
@@ -46,6 +51,9 @@ header .sp{flex:1}
 .bar{height:6px;background:#2a2c32;border-radius:3px;overflow:hidden;margin-top:10px}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 #status{margin-top:8px;color:var(--dim);font-size:14px;min-height:21px}
+#status details{margin-top:4px;font-size:12px}
+#status summary{cursor:pointer;color:#7d818b}
+#status code{display:block;white-space:pre-wrap;word-break:break-word;color:#7d818b;margin-top:2px}
 .tabs{display:flex;border-bottom:1px solid var(--line)}
 .tabs button{flex:1;border:0;border-radius:0;background:none;padding:14px;font-weight:800;color:var(--dim);border-bottom:2px solid transparent}
 .tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
@@ -64,6 +72,9 @@ header .sp{flex:1}
 .ctl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:center;margin-bottom:10px;font-size:14px}
 .ctl>span{color:var(--dim)}
 .ctl-wide{grid-template-columns:minmax(0,1fr)!important}
+.grp{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:#16171a}
+.grp>summary{cursor:pointer;padding:10px 12px;font-weight:800;list-style-position:inside}
+.grp>div{padding:4px 12px 2px}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
 .fcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:8px 10px;min-height:68px;background:#141518}
 .fcard small{font:600 12px/1.2 Manrope,sans-serif;color:var(--dim)}
@@ -81,6 +92,7 @@ header .sp{flex:1}
 .cloud{margin-top:12px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--dim)}
 .cloud a{color:var(--acc);font-weight:700;white-space:nowrap}
 .cloud .note{margin:0}
+.cloud .chk{flex-direction:row;align-items:center;gap:8px}
 .useCloud .loc,.useLocal .cloud{display:none}
 .mnav{display:none}
 .wedit{margin-top:8px;padding:10px;border:1px dashed #3a3d45;border-radius:8px;background:#101114}
@@ -125,6 +137,11 @@ header{position:sticky;top:0;z-index:5;background:var(--bg)}
       <input id="seek" type="range" min="0" max="1" step="0.01" value="0" disabled aria-label="Позиція">
       <span class="time" id="time">0:00.00 / 0:00.00</span>
     </div>
+    <div class="transport2">
+      <button id="back01" disabled title="На 0,1 с назад">−0,1 с</button>
+      <button id="fwd01" disabled title="На 0,1 с вперед">+0,1 с</button>
+      <button id="zonesBtn" title="Показати, де інтерфейс TikTok закриває відео (тільки в перегляді, у файл не потрапляє)">Зони TikTok</button>
+    </div>
     <div class="card">
       <h2>1. Розпізнати мову</h2>
       <div class="row">
@@ -164,7 +181,8 @@ header{position:sticky;top:0;z-index:5;background:var(--bg)}
       <div class="cloud" id="cloudBox">
         <label for="groqKey">Ключ Groq (безкоштовний, вставляється один раз)</label>
         <div class="row"><input id="groqKey" type="password" placeholder="gsk_…" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:180px">
-        <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Отримати ключ →</a></div>
+        <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Отримати ключ →</a></div>
+        <label class="chk"><input id="keepKey" type="checkbox" checked> Пам’ятати ключ на цьому пристрої</label>
         <p class="note">Звук відео надсилається в Groq лише для розпізнавання. Ключ зберігається тільки в цьому браузері.</p>
       </div>
       <div class="bar"><i id="prog"></i></div>
@@ -192,8 +210,8 @@ header{position:sticky;top:0;z-index:5;background:var(--bg)}
       <div class="wbanner" id="wbanner" hidden></div>
       <div class="presets" id="presets"></div>
       <div id="controls"></div>
-      <button id="regroupBtn" style="width:100%;margin-top:4px">Перерозбити субтитри за кількістю слів</button>
-      <p class="note">Зміни стилю одразу видно на відео. Субтитр можна перетягнути пальцем прямо на відео. «Перерозбити» переставляє межі субтитрів, текст зберігається.</p>
+      <button id="regroupBtn" style="width:100%;margin-top:4px">Перерозбити субтитри (слова й символи)</button>
+      <p class="note">Зміни стилю одразу видно на відео. Субтитр можна перетягнути пальцем прямо на відео. «Перерозбити» переставляє межі субтитрів, текст і точний час слів зберігаються.</p>
     </div>
     <div class="export">
       <button class="pri" id="expBtn" disabled>Зберегти відео з субтитрами</button>
@@ -215,14 +233,14 @@ const $=s=>document.querySelector(s);
 const video=$('#video'), view=$('#view'), vctx=view.getContext('2d');
 const FONTS=['Montserrat','Roboto','Rubik','Unbounded','Oswald','Exo 2','Nunito','Manrope','Comfortaa','Ubuntu','PT Serif','Playfair Display','Yeseva One','Russo One','Lobster','Pacifico','Caveat','Bad Script','Marck Script','Amatic SC','Press Start 2P'];
 const FSIZE={'Press Start 2P':12,'Unbounded':17,'Russo One':19,'Amatic SC':26,'Exo 2':20,'Yeseva One':20,'Comfortaa':18,'Playfair Display':18,'Pacifico':17,'Marck Script':19,'Lobster':20};
-const DEF={font:'Montserrat',weight:900,size:72,upper:true,color:'#ffffff',stroke:8,strokeColor:'#000000',shadowBlur:10,shadowColor:'#000000',box:false,boxColor:'#000000',boxOpacity:.6,hl:true,hlMode:'color',hlColor:'#ffe600',anim:'pop',pos:'bottom',x:50,y:80,offset:22,width:86,maxWords:3};
+const DEF={font:'Montserrat',weight:900,size:72,upper:true,color:'#ffffff',stroke:8,strokeColor:'#000000',shadowBlur:10,shadowColor:'#000000',box:false,boxColor:'#000000',boxOpacity:.6,hl:true,hlMode:'color',hlColor:'#ffe600',anim:'pop',pos:'bottom',x:50,y:80,offset:22,width:80,maxWords:3,maxChars:22};
 const PRESETS={
   'TikTok':{},
-  'Класика':{font:'Roboto',weight:700,size:52,upper:false,stroke:0,shadowBlur:0,box:true,boxOpacity:.65,hl:false,anim:'fade',offset:8,maxWords:8},
-  'Неон':{font:'Unbounded',weight:700,size:58,upper:false,color:'#7df9ff',stroke:0,shadowBlur:26,shadowColor:'#00e5ff',hlColor:'#ff4fd8',anim:'fade',maxWords:4},
+  'Класика':{font:'Roboto',weight:700,size:52,upper:false,stroke:0,shadowBlur:0,box:true,boxOpacity:.65,hl:false,anim:'fade',offset:8,maxWords:8,maxChars:42},
+  'Неон':{font:'Unbounded',weight:700,size:58,upper:false,color:'#7df9ff',stroke:0,shadowBlur:26,shadowColor:'#00e5ff',hlColor:'#ff4fd8',anim:'fade',maxWords:4,maxChars:26},
   'Комікс':{font:'Russo One',weight:400,size:70,color:'#ffe600',stroke:10,hlColor:'#ff3b3b',anim:'slide',maxWords:3},
   'Плашка':{font:'Rubik',weight:900,size:66,stroke:0,shadowBlur:0,hlMode:'box',hlColor:'#ff2d55',anim:'pop',maxWords:3},
-  'Рукопис':{font:'Caveat',weight:700,size:86,upper:false,stroke:0,shadowBlur:8,hl:false,anim:'type',maxWords:6}
+  'Рукопис':{font:'Caveat',weight:700,size:86,upper:false,stroke:0,shadowBlur:8,hl:false,anim:'type',maxWords:6,maxChars:32}
 };
 const CTRL=[
  ['font','Шрифт','fonts'],
@@ -247,79 +265,164 @@ const CTRL=[
  ['offset','Відступ від краю, %','range',0,45,1],
  ['width','Ширина рядка, %','range',40,100,1],
  ['maxWords','Слів у субтитрі','range',1,12,1],
+ ['maxChars','Символів у субтитрі','range',8,60,1],
 ];
+const GROUPS=[['Текст',['font','weight','size','upper','color']],['Обведення і тінь',['stroke','strokeColor','shadowBlur','shadowColor']],['Фон',['box','boxColor','boxOpacity']],['Підсвітка слова',['hl','hlMode','hlColor']],['Поява',['anim']],['Положення',['pos','x','y','offset','width']],['Розбиття на субтитри',['maxWords','maxChars']]];
 
 const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const MOBILE=IOS||/Android/i.test(navigator.userAgent);
-let sharedCtx=null,srcNode=null,capturing=false;
+let sharedCtx=null,capturing=false;
 const audioCtx=()=>sharedCtx||(sharedCtx=new (window.AudioContext||window.webkitAudioContext)());
 if(MOBILE){$('#model').value='onnx-community/whisper-base';$('#quality').value='1080';
   $('#dropTitle').textContent='Вибери відео з галереї';$('#dropHint').textContent='Натисни тут → «Медіатека» або «Вибрати файл». Підходять відео з айфона (MOV, HEVC).'}
-let style={...DEF}, segs=[], hist=[], file=null, key='', exporting=false;
-const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let style={...DEF}, segs=[], hist=[], file=null, key='', exporting=false, asrBusy=false, videoURL=null, probe=null;
+
+/* ---------- storage: quota-safe, old videos are pruned ---------- */
+const SETTINGS=new Set(['subs:style','subs:engine','subs:groq','subs:busy','subs:idx','subs:zones','subs:keep']);
+const rawSet=(k,s)=>{try{localStorage.setItem(k,s);return true}catch(_){return false}};
+function pruneOld(keep,maxN){
+  try{const ix=ls.get('subs:idx')||{},ks=[];
+    for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('subs:')&&!SETTINGS.has(k)&&k!==keep)ks.push(k)}
+    ks.sort((a,b)=>(ix[a]||0)-(ix[b]||0));
+    const n=maxN==null?Math.ceil(ks.length/2):Math.max(0,ks.length-maxN);
+    ks.slice(0,n).forEach(k=>{try{localStorage.removeItem(k)}catch(_){}delete ix[k]});
+    if(n)rawSet('subs:idx',JSON.stringify(ix));return n>0}catch(_){return false}
+}
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},
+  set(k,v){const s=JSON.stringify(v);if(rawSet(k,s))return true;return pruneOld(k)&&rawSet(k,s)},
+  del(k){try{localStorage.removeItem(k)}catch(_){}}};
+const touch=k=>{if(!k)return;const ix=ls.get('subs:idx')||{};ix[k]=Date.now();ls.set('subs:idx',ix)};
 Object.assign(style, ls.get('subs:style')||{});
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const col=v=>/^#[0-9a-f]{3,8}$/i.test(String(v))?v:'#ffffff';
 const fmtT=t=>{t=Math.max(0,t||0);const m=Math.floor(t/60),s=t-m*60;return m+':'+s.toFixed(2).padStart(5,'0')};
-const parseT=v=>{const p=String(v).trim().replace(',','.').split(':').map(Number);if(p.some(isNaN))return null;return p.reduce((a,x)=>a*60+x,0)};
-const status=(t)=>$('#status').textContent=t;
+const parseT=v=>{v=String(v).trim();if(!v)return null;const p=v.replace(',','.').split(':').map(Number);if(p.some(x=>isNaN(x)||x<0))return null;return p.reduce((a,x)=>a*60+x,0)};
+const r3=x=>Math.round(x*1000)/1000;
+let curSt=['',''];
+function status(t,d){curSt=[t,d||''];const el=$('#status');el.textContent=t;
+  if(d){const x=document.createElement('details'),s=document.createElement('summary'),c=document.createElement('code');s.textContent='Деталі для розробника';c.textContent=d;x.append(s,c);el.append(x)}}
 const prog=p=>$('#prog').style.width=(Math.max(0,Math.min(1,p))*100)+'%';
-const save=()=>{if(key)ls.set(key,segs);ls.set('subs:style',style)};
-const snap=()=>{hist.push(JSON.stringify(segs));if(hist.length>100)hist.shift()};
+let saveWarned=false,saveT=0;
+const save=()=>{clearTimeout(saveT);let ok=true;if(key)ok=ls.set(key,segs);ls.set('subs:style',style);
+  if(!ok&&!saveWarned){saveWarned=true;status('Не вдалося зберегти правки в пам’яті браузера: там закінчилось місце. Збережи .srt, щоб не втратити текст.')}
+  if(ok)saveWarned=false};
+const saveSoon=()=>{clearTimeout(saveT);saveT=setTimeout(save,400)};
+const snap=()=>{hist.push(JSON.stringify(segs));if(hist.length>60)hist.shift()};
+/* two taps instead of confirm(): confirm() can eat the tap that iPhone needs to start playback */
+const armed={};
+function arm(name,msg){if(armed[name]&&Date.now()-armed[name]<8000){delete armed[name];return true}armed[name]=Date.now();status(msg);return false}
 
-/* ---------- words & layout ---------- */
-const packWs=a=>a.some(Boolean)?a:undefined;
-function wordsOf(seg){
-  const ws=seg.text.trim().split(/\s+/).filter(Boolean);
-  const tot=ws.reduce((a,w)=>a+w.length+1,0)||1, d=seg.e-seg.s; let t=seg.s;
-  return ws.map((w,j)=>{const o={w,s:t,e:t+d*(w.length+1)/tot,st:seg.ws&&seg.ws[j]||null};t=o.e;return o});
+/* ---------- words, timing & layout ---------- */
+const packWs=a=>a&&a.some(Boolean)?a:undefined;
+const splitW=t=>String(t).trim().split(/\s+/).filter(Boolean);
+const nrm=w=>String(w).toLowerCase().replace(/[’ʼ`]/g,"'").replace(/[^\p{L}\p{N}']+/gu,'');
+/* for every word of b: index of the matching word in a, or -1 (LCS + same-size gaps map one to one) */
+function alignWords(a,b){
+  const A=a.map(nrm),Bn=b.map(nrm),n=A.length,m=Bn.length,res=new Array(m).fill(-1);
+  if(!n||!m)return res;
+  if(n*m>250000){if(n===m)return res.map((_,i)=>i);return res}
+  const dp=Array.from({length:n+1},()=>new Uint16Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)dp[i][j]=A[i]&&A[i]===Bn[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  const pairs=[];let i=0,j=0;
+  while(i<n&&j<m){if(A[i]&&A[i]===Bn[j]){pairs.push([i,j]);i++;j++}else if(dp[i+1][j]>=dp[i][j+1])i++;else j++}
+  let pi=-1,pj=-1;
+  [...pairs,[n,m]].forEach(([x,y])=>{if(x-pi===y-pj)for(let q=1;q<x-pi;q++)res[pj+q]=pi+q;if(y<m)res[y]=x;pi=x;pj=y});
+  return res;
 }
-function regroup(src,n){
-  const words=src.flatMap(wordsOf), out=[]; let cur=[];
-  const flush=()=>{if(cur.length){out.push({s:cur[0].s,e:cur[cur.length-1].e,text:cur.map(w=>w.w).join(' '),ws:packWs(cur.map(w=>w.st))});cur=[]}};
-  words.forEach(w=>{const p=cur[cur.length-1];if(p&&w.s-p.e>.6)flush();cur.push(w);
-    if(cur.length>=n||/[.!?…]$/.test(w.w)||(/[,;:]$/.test(w.w)&&cur.length>=Math.ceil(n/2)))flush()});
-  flush();
-  out.forEach((s,i)=>{if(s.e-s.s<.5){const nx=out[i+1];s.e=Math.min(s.s+.5,nx?nx.s:s.s+.5)}});
+const remapWords=(ow,nw,arr)=>{if(!arr)return undefined;const mp=alignWords(ow,nw);return packWs(nw.map((_,k)=>mp[k]>=0&&arr[mp[k]]||null))};
+/* exact word times where known (wt), the rest spread by word length inside the gaps */
+function fillTimes(wt,ws,S,E){
+  const n=ws.length,out=new Array(n);let j=0;
+  while(j<n){
+    if(wt[j]){const a=Math.max(j?out[j-1][0]:S,Math.min(E,wt[j][0])),b=Math.max(a,Math.min(E,wt[j][1]));out[j]=[a,b];j++;continue}
+    let k=j;while(k<n&&!wt[k])k++;
+    const a=j?out[j-1][1]:S,b=k<n?Math.max(a,Math.min(E,wt[k][0])):E;
+    /* a lone dash or other punctuation gets no time, so it can't swallow a pause */
+    const wgt=q=>nrm(ws[q])?ws[q].length+1:0;let tot=0;for(let q=j;q<k;q++)tot+=wgt(q);let t=a;
+    for(let q=j;q<k;q++){const s=t;t+=tot?(b-a)*wgt(q)/tot:0;out[q]=[s,t]}
+    j=k;
+  }
   return out;
 }
-const segAt=t=>segs.findIndex(s=>t>=s.s&&t<s.e);
+function wordsOf(seg){
+  const ws=splitW(seg.text),n=ws.length;if(!n)return[];
+  const wt=Array.isArray(seg.wt)&&seg.wt.length===n?seg.wt:null;
+  let tm;
+  if(wt)tm=fillTimes(wt,ws,seg.s,seg.e);
+  else{const tot=ws.reduce((a,w)=>a+w.length+1,0)||1,d=seg.e-seg.s;let t=seg.s;tm=ws.map(w=>{const s=t;t+=d*(w.length+1)/tot;return[s,t]})}
+  return ws.map((w,j)=>({w,s:tm[j][0],e:tm[j][1],st:seg.ws&&seg.ws[j]||null,real:!!(wt&&wt[j])}));
+}
+const mkSeg=(a,b,ws)=>({s:a,e:b,text:ws.map(x=>x.w).join(' '),ws:packWs(ws.map(x=>x.st)),wt:packWs(ws.map(x=>x.real?[r3(x.s),r3(x.e)]:null))});
+const END=/[.!?…]["»”')\]]*$/,MID=/[,;:]["»”')\]]*$/;
+function regroup(src,n,maxC){
+  const words=src.flatMap(wordsOf),out=[];let cur=[],chars=0;
+  const flush=()=>{if(cur.length){out.push(mkSeg(cur[0].s,cur[cur.length-1].e,cur));cur=[];chars=0}};
+  words.forEach(w=>{const p=cur[cur.length-1];
+    if(p&&(w.s-p.e>.6||(maxC&&chars+1+w.w.length>maxC)))flush();
+    cur.push(w);chars+=(cur.length>1?1:0)+w.w.length;
+    if(cur.length>=n||END.test(w.w)||(MID.test(w.w)&&cur.length>=Math.ceil(n/2)))flush()});
+  flush();
+  out.forEach((s,i)=>{const nx=out[i+1];if(s.e-s.s<.5)s.e=Math.min(s.s+.5,nx?nx.s:s.s+.5);
+    if(nx&&nx.s>s.e&&nx.s-s.e<.3)s.e=nx.s}); /* close tiny gaps: no blinking between subtitles */
+  return out;
+}
+/* user moved a subtitle's start/end: move its word times with it */
+function retime(sg,os,oe){if(!sg.wt||!(oe>os))return;const f=t=>r3(sg.s+(t-os)*(sg.e-sg.s)/(oe-os));sg.wt=sg.wt.map(x=>x&&[f(x[0]),f(x[1])])}
+function fixOverlaps(){for(let i=0;i+1<segs.length;i++){const a=segs[i],b=segs[i+1];if(a.e>b.s){const oe=a.e;a.e=Math.max(a.s+.1,b.s);retime(a,a.s,oe)}}}
+/* binary search: subtitles are kept sorted and non-overlapping (long videos have ~1000) */
+function segAt(t){let lo=0,hi=segs.length-1,r=-1;while(lo<=hi){const m=(lo+hi)>>1;if(segs[m].s<=t){r=m;lo=m+1}else hi=m-1}
+  if(r>=0&&t<segs[r].e)return r;if(r>0&&t<segs[r-1].e)return r-1;return -1}
 const easeBack=x=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)};
 function rrect(c,x,y,w,h,r){c.beginPath();if(c.roundRect)c.roundRect(x,y,w,h,r);else c.rect(x,y,w,h)}
+const tx=(w,e)=>e.upper?w.toLocaleUpperCase('uk'):w;
+const fontOf=(e,k)=>e.weight+' '+(e.size*k)+'px "'+e.font+'", sans-serif';
 
-function drawSub(c,W,H,t){
-  const i=segAt(t); if(i<0)return; const seg=segs[i], st=style;
-  const k=Math.min(W,H)/1080, fs=st.size*k, words=wordsOf(seg);
-  const E=o=>o?{...st,...o}:st, tx=(w,e)=>e.upper?w.toLocaleUpperCase('uk'):w;
-  const fontOf=e=>e.weight+' '+(e.size*k)+'px "'+e.font+'", sans-serif';
-  c.save();try{
-  c.textBaseline='middle';c.font=fontOf(st);
-  const sp=c.measureText(' ').width, maxW=W*st.width/100, lines=[]; let cur=[],cw=0,cm=0;
-  words.forEach((w,j)=>{const e=E(w.st);c.font=fontOf(e);const ww=c.measureText(tx(w.w,e)).width,m=e.size/st.size;
-    if(cur.length&&cw+sp+ww>maxW){lines.push({it:cur,w:cw,h:fs*1.22*cm});cur=[];cw=0;cm=0}
-    cw+=(cur.length?sp:0)+ww;cm=Math.max(cm,m);cur.push({...w,j,ww,e})});
-  if(cur.length)lines.push({it:cur,w:cw,h:fs*1.22*cm});
+/* layout (measureText, line breaks) is computed once per subtitle+style, not every frame */
+const lcache=new Map();
+function subLayout(c,W,H,seg){
+  const st=style,ck=W+'x'+H+'|'+fontVer+'|'+seg.s+'|'+seg.e+'|'+seg.text+'|'+JSON.stringify(seg.ws||0)+'|'+JSON.stringify(seg.wt||0)+'|'+JSON.stringify(st);
+  const hit=lcache.get(ck);if(hit)return hit;
+  const k=Math.min(W,H)/1080,fs=st.size*k,E=o=>o?{...st,...o}:st;
+  c.save();c.font=fontOf(st,k);const sp=c.measureText(' ').width;
+  const items=wordsOf(seg).map((w,j)=>{const e=E(w.st),s=tx(w.w,e);c.font=fontOf(e,k);return{...w,j,e,s2:s,ww:c.measureText(s).width,m:e.size/st.size}});
+  c.restore();
+  const maxW=W*st.width/100;
+  const wrap=lim=>{const lines=[];let cur=[],cw=0,cm=0;
+    items.forEach(it=>{if(cur.length&&cw+sp+it.ww>lim){lines.push({it:cur,w:cw,h:fs*1.22*cm});cur=[];cw=0;cm=0}cw+=(cur.length?sp:0)+it.ww;cm=Math.max(cm,it.m);cur.push(it)});
+    if(cur.length)lines.push({it:cur,w:cw,h:fs*1.22*cm});return lines};
+  let lines=wrap(maxW);
+  /* balance the lines: same number of lines, but as even as possible (no lonely last word) */
+  if(lines.length>1){const n=lines.length;let lo=Math.max(...items.map(i=>i.ww)),hi=maxW;
+    if(lo<hi){for(let q=0;q<12;q++){const mid=(lo+hi)/2;if(wrap(mid).length<=n)hi=mid;else lo=mid}lines=wrap(hi)}}
   const total=lines.reduce((a,L)=>a+L.h,0);
   let top=st.pos==='top'?H*st.offset/100:st.pos==='middle'?(H-total)/2:st.pos==='free'?H*(st.y??80)/100-total/2:H-H*st.offset/100-total;
   if(st.pos==='free')top=Math.max(0,Math.min(H-total,top));
   const Lmax=Math.max(0,...lines.map(L=>L.w)),px=fs*.3;let xc=W*(st.x??50)/100;xc=Lmax+px*2>=W?W/2:Math.max(Lmax/2+px,Math.min(W-Lmax/2-px,xc));
-  c.canvas.__box=[xc-Lmax/2-px,top,xc+Lmax/2+px,top+total];
+  const L={k,fs,sp,lines,items,total,top,xc,box:[xc-Lmax/2-px,top,xc+Lmax/2+px,top+total]};
+  if(lcache.size>24)lcache.clear();lcache.set(ck,L);return L;
+}
+function drawSub(c,W,H,t){
+  const i=segAt(t); if(i<0)return; const seg=segs[i], st=style;
+  const {k,fs,sp,lines,items,total,top,xc,box}=subLayout(c,W,H,seg);
+  c.save();try{
+  c.textBaseline='middle';c.canvas.__box=box;
   const age=t-seg.s, left=seg.e-t, a=Math.min(1,age/.18);
-  let alpha=1,scale=1,dy=0,visible=words.length;
-  if(st.anim==='fade')alpha=Math.min(a,Math.min(1,left/.12));
+  let alpha=1,scale=1,dy=0,visible=items.length;
+  if(st.anim==='fade')alpha=Math.max(0,Math.min(a,Math.min(1,left/.12)));
   if(st.anim==='pop')scale=.7+.3*easeBack(Math.min(1,age/.22));
   if(st.anim==='slide'){dy=(1-(1-Math.pow(1-a,3)))*fs*.7;alpha=a}
-  if(st.anim==='type')visible=Math.max(1,words.filter(w=>w.s<=t).length);
+  if(st.anim==='type')visible=Math.max(1,items.filter(w=>w.s<=t).length);
   c.globalAlpha=alpha;
-  const cx=xc, cy=top+total/2;
-  c.translate(cx,cy+dy);c.scale(scale,scale);c.translate(-cx,-cy);
+  const cy=top+total/2;
+  c.translate(xc,cy+dy);c.scale(scale,scale);c.translate(-xc,-cy);
   const pad=fs*.28;let yy=top;
   lines.forEach(L=>{
     const lh=L.h,y=yy+lh/2;yy+=lh;let x=xc-L.w/2;
     if(st.box){c.save();c.globalAlpha=alpha*st.boxOpacity;c.fillStyle=st.boxColor;rrect(c,x-pad,y-lh/2,L.w+pad*2,lh,fs*.18);c.fill();c.restore()}
     L.it.forEach(w=>{
       if(w.j<visible){
-        const e=w.e, on=e.hl&&t>=w.s&&t<w.e, s=tx(w.w,e), wf=e.size*k, wl=wf*1.22;c.font=fontOf(e);
+        const e=w.e, on=e.hl&&t>=w.s&&t<w.e, s=w.s2, wf=e.size*k, wl=wf*1.22;c.font=fontOf(e,k);
         if(e.box&&!st.box){c.save();c.globalAlpha=alpha*e.boxOpacity;c.fillStyle=e.boxColor;rrect(c,x-wf*.2,y-wl/2,w.ww+wf*.4,wl,wf*.18);c.fill();c.restore()}
         if(on&&e.hlMode==='box'){c.save();c.fillStyle=e.hlColor;rrect(c,x-wf*.14,y-wl*.46,w.ww+wf*.28,wl*.92,wf*.16);c.fill();c.restore()}
         if(e.shadowBlur>0){c.shadowColor=e.shadowColor;c.shadowBlur=e.shadowBlur*k;c.shadowOffsetY=e.stroke?0:2*k}
@@ -332,6 +435,15 @@ function drawSub(c,W,H,t){
   });
   }finally{c.restore()}
 }
+/* approximate TikTok interface areas on a vertical video (preview only) */
+let showZones=!!ls.get('subs:zones');
+function drawZones(c,W,H){
+  if(H<=W)return;c.save();c.fillStyle='rgba(255,40,80,.22)';c.strokeStyle='rgba(255,80,110,.8)';c.lineWidth=Math.max(1,W/400);
+  const z=[[0,0,W,H*.09],[0,H*.8,W,H*.2],[W*.86,H*.38,W*.14,H*.42]];
+  z.forEach(([x,y,w,h])=>{c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h)});
+  c.fillStyle='rgba(255,255,255,.85)';c.font='600 '+Math.round(W/36)+'px Manrope, sans-serif';c.textBaseline='top';
+  c.fillText('вкладки TikTok',W*.03,H*.02);c.fillText('підпис, музика',W*.03,H*.82);c.restore();
+}
 
 /* ---------- preview loop ---------- */
 let lastActive=-2;
@@ -340,21 +452,22 @@ function syncTime(){
   const d=video.duration||0;$('#time').textContent=fmtT(video.currentTime)+' / '+fmtT(d);
   if(!dragging)$('#seek').value=video.currentTime;
 }
-let lastKey='',fontVer=0,expVideo=null,keepTime=null;
+let lastKey='',fontVer=0,expVideo=null,keepTime=null,frameErr=false;
 try{document.fonts.addEventListener('loadingdone',()=>fontVer++)}catch(_){}
 /* redraw the overlay only when something visible changed: much lighter for iPhone */
 function subKey(t){
   const i=segAt(t);if(i<0)return segs.length?'none':'ph';
   const sg=segs[i],ws=wordsOf(sg),age=t-sg.s,left=sg.e-t;
-  return i+'|'+sg.s+'|'+sg.e+'|'+sg.text+'|'+JSON.stringify(sg.ws||0)+'|'+ws.findIndex(w=>t>=w.s&&t<w.e)+'|'+ws.filter(w=>w.s<=t).length+'|'+((age<.3||left<.15)?Math.round(t*100):0);
+  return i+'|'+sg.s+'|'+sg.e+'|'+sg.text+'|'+JSON.stringify(sg.ws||0)+'|'+JSON.stringify(sg.wt||0)+'|'+ws.findIndex(w=>t>=w.s&&t<w.e)+'|'+ws.filter(w=>w.s<=t).length+'|'+((age<.3||left<.15)?Math.round(t*100):0);
 }
 function frame(){
   requestAnimationFrame(frame);
   const V=expVideo||video;
   try{if(V.videoWidth){
-    const t=V.currentTime,k=subKey(t)+'|'+JSON.stringify(style)+'|'+view.width+'x'+view.height+'|'+fontVer;
+    const t=V.currentTime,k=subKey(t)+'|'+JSON.stringify(style)+'|'+view.width+'x'+view.height+'|'+fontVer+'|'+showZones;
     if(k!==lastKey){lastKey=k;
       view.__box=null;vctx.setTransform(1,0,0,1,0,0);vctx.globalAlpha=1;vctx.clearRect(0,0,view.width,view.height);
+      if(showZones)drawZones(vctx,view.width,view.height);
       if(segs.length)drawSub(vctx,view.width,view.height,t);
       else{const keep=segs;segs=[{s:-1,e:1e9,text:'Тут буде ваш субтитр'}];try{drawSub(vctx,view.width,view.height,t)}finally{segs=keep}}}
     syncTime();
@@ -363,56 +476,82 @@ function frame(){
       const el=document.querySelector('.seg[data-i="'+ai+'"]');
       if(el){el.classList.add('on');if(!MOBILE&&!video.paused&&!document.activeElement.closest?.('#list'))el.scrollIntoView({block:'nearest'})}
       lastActive=ai}
-  }}catch(err){}
+  }}catch(err){if(!frameErr){frameErr=true;console.error(err)}}
 }
 requestAnimationFrame(frame);
 
 /* ---------- loading video ---------- */
+function refreshBtns(){
+  const ready=!!file&&!!video.duration,vid=!!video.videoWidth;
+  $('#openBtn').disabled=$('#file').disabled=asrBusy||exporting;
+  $('#asrBtn').disabled=!ready||asrBusy||exporting;
+  $('#expBtn').disabled=!vid||asrBusy;
+  $('#srtIn').disabled=$('#regroupBtn').disabled=asrBusy||exporting;
+  ['#play','#seek','#back01','#fwd01'].forEach(s=>$(s).disabled=!ready);
+}
 function loadFile(f){
-  if(!f)return; file=f; key='subs:'+f.name+':'+f.size;
-  video.src=URL.createObjectURL(f);
-  const saved=ls.get(key); segs=Array.isArray(saved)?saved:[]; hist=[]; renderList();
+  if(!f)return;
+  if(asrBusy||exporting){status('Зачекай, поки закінчиться '+(exporting?'запис відео':'розпізнавання')+' — тоді відкрий інше відео.');return}
+  video.pause();
+  const oldURL=videoURL;
+  file=f; key='subs:'+f.name+':'+f.size; videoURL=URL.createObjectURL(f); video.src=videoURL;
+  if(oldURL)setTimeout(()=>URL.revokeObjectURL(oldURL),1000); /* free the previous video's memory */
+  lastFile=null;noFast=false;$('#shareBtn').hidden=true;editSeg=null;wsel=new Set();
+  const saved=ls.get(key); segs=Array.isArray(saved)?saved.filter(s=>s&&isFinite(s.s)&&isFinite(s.e)&&typeof s.text==='string'):[];
+  segs.sort((a,b)=>a.s-b.s);fixOverlaps();hist=[];renderList();
+  touch(key);pruneOld(key,40);
   status(segs.length?'Знайшла збережені субтитри для цього відео — можна редагувати далі.':'Відео відкрито. Натисни «Розпізнати».'+(MOBILE?' Текст і стиль — кнопки «Текст» і «Стиль» угорі.':''));
+  probe=null;refreshBtns();
+  probeMp4(f).then(p=>{if(file!==f)return;probe=p;
+    if(p.hasAudio===false&&!segs.length)status('У цьому відео немає звуку — розпізнавати нічого. Субтитри можна додати вручну («+ Додати тут») або імпортувати .srt.')}).catch(()=>{});
 }
 video.addEventListener('loadedmetadata',()=>{
   const vw=video.videoWidth||1280,vh=video.videoHeight||720,ps=Math.min(1,1280/Math.max(vw,vh));
   view.width=Math.round(vw*ps);view.height=Math.round(vh*ps);$('#player').hidden=false;$('#drop').hidden=true;
-  $('#seek').max=video.duration;['#play','#seek','#asrBtn','#expBtn'].forEach(s=>$(s).disabled=false);
+  $('#seek').max=video.duration;refreshBtns();
+  if(!video.videoWidth&&keepTime==null)status('Це аудіофайл: його можна розпізнати й зберегти субтитри як .srt, але відео з субтитрами з нього не зробити.');
   video.currentTime=keepTime!=null?keepTime:0.01;keepTime=null;lastKey='';
 });
+video.addEventListener('error',()=>{if(reviving||!video.getAttribute('src'))return;const c=video.error&&video.error.code;
+  status(c===4?'Цей браузер не може показати це відео (формат або кодек не підтримується). Спробуй інший браузер або збережи відео як MP4.':'Не вдалося відкрити відео. Спробуй вибрати файл ще раз.','media error '+c)});
 video.addEventListener('play',()=>$('#play').textContent='❚❚');
 video.addEventListener('pause',()=>$('#play').textContent='▶');
 $('#openBtn').onclick=()=>$('#file').click();
-$('#file').onchange=e=>loadFile(e.target.files[0]);
+$('#file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
 const drop=$('#stage');
 drop.addEventListener('dragover',e=>{e.preventDefault();$('#drop').classList.add('over')});
 drop.addEventListener('dragleave',()=>$('#drop').classList.remove('over'));
 drop.addEventListener('drop',e=>{e.preventDefault();$('#drop').classList.remove('over');loadFile(e.dataTransfer.files[0])});
+window.addEventListener('beforeunload',e=>{if(asrBusy||exporting){e.preventDefault();e.returnValue=''}});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let reviving=false;
 /* iPhone sometimes leaves the video frozen: reload the same file and continue from the same place */
 async function revive(){
-  if(reviving||!video.src)return false;reviving=true;
-  const src=video.src;keepTime=video.currentTime;
-  try{video.pause();video.removeAttribute('src');video.load();video.src=src;
+  if(reviving||!videoURL)return false;reviving=true;
+  keepTime=video.currentTime;
+  try{video.pause();video.removeAttribute('src');video.load();video.src=videoURL;
     await new Promise(r=>{video.addEventListener('canplay',r,{once:true});setTimeout(r,5000)});
     await video.play();return true}catch(e){return false}finally{reviving=false}
 }
 const toggle=async()=>{
   if(exporting||capturing)return;
-  if(sharedCtx&&sharedCtx.state!=='running')sharedCtx.resume().catch(()=>{});
   if(!video.paused){video.pause();return}
   if(video.ended||(video.duration&&video.currentTime>=video.duration-.05))video.currentTime=0;
   try{await video.play()}catch(e){if(e.name==='AbortError')return;
-    if(await revive())return;status('Відео не запускається ('+e.name+'). Натисни ▶ ще раз.');return}
+    if(await revive())return;status('Відео не запускається. Натисни ▶ ще раз.',e.name);return}
   const t=video.currentTime;await sleep(1500);
   if(video.paused||reviving||exporting||video.currentTime!==t)return;
-  const prev=$('#status').textContent;status('Відео зависло — перезапускаю…');
+  const prev=curSt;status('Відео зависло — перезапускаю…');
   await revive();const t2=video.currentTime;await sleep(2000);
-  if(!video.paused&&video.currentTime===t2)status('Відео не рухається (готовність '+video.readyState+', мережа '+video.networkState+(video.error?', помилка '+video.error.code:'')+(srcNode?', WebAudio':'')+'). Надішли цей текст розробнику.');
-  else status(prev);
+  if(!video.paused&&video.currentTime===t2)status('Відео не відтворюється. Спробуй ще раз ▶ або відкрий відео заново.','готовність '+video.readyState+', мережа '+video.networkState+(video.error?', помилка '+video.error.code:''));
+  else status(...prev);
 };
 $('#play').onclick=toggle; video.onclick=()=>{if(dragged){dragged=false;return}toggle()};
+const nudge=d=>{if(!video.duration)return;video.pause();video.currentTime=Math.max(0,Math.min(video.duration,video.currentTime+d))};
+$('#back01').onclick=()=>nudge(-.1);$('#fwd01').onclick=()=>nudge(.1);
+const syncZonesBtn=()=>$('#zonesBtn').classList.toggle('on',showZones);syncZonesBtn();
+$('#zonesBtn').onclick=()=>{showZones=!showZones;ls.set('subs:zones',showZones);syncZonesBtn();
+  if(showZones&&video.videoWidth&&video.videoWidth>=video.videoHeight)status('Зони TikTok показуються тільки для вертикального відео.')};
 /* drag the subtitle with a finger or the mouse right on the video */
 let drag=null,dragged=false;
 function subHit(cx,cy){const b=view.__box,r=view.getBoundingClientRect();if(!b||!r.width)return null;
@@ -433,14 +572,14 @@ pl.addEventListener('mousedown',e=>{if(dragStart(e.clientX,e.clientY))e.preventD
 window.addEventListener('mousemove',e=>dragMove(e.clientX,e.clientY));
 window.addEventListener('mouseup',()=>{dragEnd()});
 const showPlayer=()=>{const r=$('#stage').getBoundingClientRect();if(r.top<56||r.bottom>innerHeight)$('#stage').scrollIntoView({block:'start'})};
-$('#previewBtn').onclick=()=>{if(!video.src)return;video.pause();video.currentTime=0;showPlayer();toggle()};
+$('#previewBtn').onclick=()=>{if(!videoURL||exporting||capturing)return;video.pause();video.currentTime=0;showPlayer();toggle()};
 $('#seek').oninput=e=>{dragging=true;video.currentTime=+e.target.value};
 ['pointerdown','touchstart','mousedown'].forEach(ev=>$('#seek').addEventListener(ev,()=>dragging=true,{passive:true}));
 ['pointerup','touchend','touchcancel','mouseup','change'].forEach(ev=>(ev==='change'?$('#seek'):window).addEventListener(ev,()=>{dragging=false;$('#seek').blur()},{passive:true}));
 ['timeupdate','seeked','durationchange'].forEach(ev=>video.addEventListener(ev,syncTime));
 document.addEventListener('keydown',e=>{
   const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-  if(e.code==='Space'&&!typing&&video.src){e.preventDefault();toggle()}
+  if(e.code==='Space'&&!typing&&videoURL){e.preventDefault();toggle()}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!typing){e.preventDefault();undo()}
 });
 
@@ -454,42 +593,50 @@ function renderList(){
   :'<div class="empty">Тут з’явиться текст після кнопки «Розпізнати».<br>Його можна буде виправити прямо тут.<br><br>Стиль уже зараз можна вибрати у вкладці «3. Стиль» — на відео видно приклад.</div>';
 }
 const list=$('#list');
-list.addEventListener('focusin',e=>{if(e.target.tagName==='TEXTAREA')snap()});
-list.addEventListener('input',e=>{if(e.target.tagName==='TEXTAREA'){const sg=segs[+e.target.closest('.seg').dataset.i];sg.text=e.target.value;
-  if(sg.ws)sg.ws=packWs(sg.ws.slice(0,wCount(sg)));save();if(sg===editSeg)refreshChips()}});
+/* the undo point is taken on the first real change, not on every tap into a text box */
+let pendSnap=null;
+list.addEventListener('focusin',e=>{if(e.target.tagName==='TEXTAREA')pendSnap=JSON.stringify(segs)});
+list.addEventListener('input',e=>{if(e.target.tagName!=='TEXTAREA')return;
+  if(pendSnap){hist.push(pendSnap);if(hist.length>60)hist.shift();pendSnap=null}
+  const sg=segs[+e.target.closest('.seg').dataset.i];if(!sg)return;
+  const ow=splitW(sg.text),nw=splitW(e.target.value);sg.text=e.target.value;
+  /* keep each word's own style and exact time even when words are added or removed */
+  if(sg.ws)sg.ws=remapWords(ow,nw,sg.ws);if(sg.wt)sg.wt=remapWords(ow,nw,sg.wt);
+  saveSoon();if(sg===editSeg)refreshChips()});
+list.addEventListener('focusout',e=>{if(e.target.tagName==='TEXTAREA')save()});
 list.addEventListener('change',e=>{
   if(!e.target.classList.contains('tin'))return;
-  const i=+e.target.closest('.seg').dataset.i,v=parseT(e.target.value);
-  if(v==null){e.target.value=fmtT(segs[i][e.target.dataset.k]);return}
-  snap();segs[i][e.target.dataset.k]=v;if(segs[i].e<=segs[i].s)segs[i].e=segs[i].s+.3;
-  segs.sort((a,b)=>a.s-b.s);save();renderList();
+  const i=+e.target.closest('.seg').dataset.i,sg=segs[i],v=parseT(e.target.value);
+  if(v==null||!sg){if(sg)e.target.value=fmtT(sg[e.target.dataset.k]);return}
+  snap();const os=sg.s,oe=sg.e;sg[e.target.dataset.k]=v;if(sg.e<=sg.s)sg.e=sg.s+.3;retime(sg,os,oe);
+  segs.sort((a,b)=>a.s-b.s);fixOverlaps();save();renderList();
 });
 list.addEventListener('click',e=>{
   if(e.target.closest('.wedit'))return;
   const b=e.target.closest('button'), row=e.target.closest('.seg'); if(!row)return;
-  const i=+row.dataset.i, s=segs[i];
+  const i=+row.dataset.i, s=segs[i];if(!s)return;
   if(!b){if(!/INPUT|TEXTAREA/.test(e.target.tagName))video.currentTime=s.s+.01;return}
   const a=b.dataset.a;
   if(a==='go'){video.currentTime=s.s+.01;if(MOBILE)showPlayer();return}
   if(a==='edit'){editSeg=editSeg===s?null:s;wsel=new Set();renderList();if(editSeg)video.currentTime=Math.min(s.s+.4,(s.s+s.e)/2);return}
-  snap();
-  if(a==='del')segs.splice(i,1);
-  if(a==='merge'&&segs[i+1]){const n=segs[i+1];segs.splice(i,2,{s:s.s,e:n.e,text:(s.text+' '+n.text).trim(),ws:packWs([...wordsOf(s),...wordsOf(n)].map(x=>x.st))})}
-  if(a==='split'){const w=wordsOf(s);if(w.length<2){hist.pop();return}
+  if(a==='split'){const w=wordsOf(s);if(w.length<2)return;
     const t=video.currentTime;let cut=(t>s.s&&t<s.e)?w.findIndex(x=>x.s>=t):Math.ceil(w.length/2);
     if(cut<=0)cut=Math.ceil(w.length/2);const mid=w[cut].s;
-    segs.splice(i,1,{s:s.s,e:mid,text:w.slice(0,cut).map(x=>x.w).join(' '),ws:packWs(w.slice(0,cut).map(x=>x.st))},{s:mid,e:s.e,text:w.slice(cut).map(x=>x.w).join(' '),ws:packWs(w.slice(cut).map(x=>x.st))})}
+    snap();segs.splice(i,1,mkSeg(s.s,mid,w.slice(0,cut)),mkSeg(mid,s.e,w.slice(cut)))}
+  else if(a==='merge'){const n=segs[i+1];if(!n)return;snap();segs.splice(i,2,mkSeg(s.s,n.e,[...wordsOf(s),...wordsOf(n)]))}
+  else if(a==='del'){snap();segs.splice(i,1)}
+  else return;
   save();renderList();
 });
 /* ---------- per-word editor (✎): chosen words get their own full style ---------- */
 let editSeg=null,wsel=new Set(),wmode=false;
 const WKEYS=['font','weight','size','upper','color','stroke','strokeColor','shadowBlur','shadowColor','box','boxColor','boxOpacity','hl','hlMode','hlColor'];
-const wCount=sg=>sg.text.trim().split(/\s+/).filter(Boolean).length;
+const wCount=sg=>splitW(sg.text).length;
 function cur(){if(!wmode||!editSeg||!wsel.size)return style;const j=[...wsel][0];return {...style,...(editSeg.ws&&editSeg.ws[j]||{})}}
 function setVal(k,v){if(wmode&&editSeg&&wsel.size)setWord(k,v);else style[k]=v}
 function chipsHtml(sg){
   return wordsOf(sg).map((w,j)=>{const e={...style,...(w.st||{})};
-    const css="font-family:'"+esc(e.font)+"',sans-serif;font-weight:"+e.weight+";color:"+e.color+";font-size:"+Math.round(Math.min(30,Math.max(11,16*e.size/style.size)))+"px"+(e.box?";background:"+e.boxColor:"");
+    const css="font-family:'"+esc(e.font)+"',sans-serif;font-weight:"+(+e.weight||400)+";color:"+col(e.color)+";font-size:"+Math.round(Math.min(30,Math.max(11,16*e.size/style.size)))+"px"+(e.box?";background:"+col(e.boxColor):"");
     return '<button type="button" class="wchip'+(wsel.has(j)?' on':'')+'" data-j="'+j+'" style="'+css+'">'+esc(e.upper?w.w.toLocaleUpperCase('uk'):w.w)+'</button>'}).join('');
 }
 function weditHtml(sg){
@@ -503,7 +650,7 @@ function rerenderWedit(){const b=wbox();if(b)b.outerHTML=weditHtml(editSeg)}
 function refreshChips(){const b=wbox();if(b)b.querySelector('.wchips').innerHTML=chipsHtml(editSeg)}
 function setWord(prop,val){
   const sg=editSeg;if(!sg||!wsel.size)return;const n=wCount(sg),a=Array.from({length:n},(_,j)=>sg.ws&&sg.ws[j]||null);
-  wsel.forEach(j=>{const o={...(a[j]||{})};if(val===''||val==null||val===style[prop])delete o[prop];else o[prop]=val;a[j]=Object.keys(o).length?o:null;
+  wsel.forEach(j=>{if(j>=n)return;const o={...(a[j]||{})};if(val===''||val==null||val===style[prop])delete o[prop];else o[prop]=val;a[j]=Object.keys(o).length?o:null;
     if(prop==='font'||prop==='weight'){const e={...style,...o};document.fonts.load(e.weight+' 40px "'+e.font+'"','Привіт ЇЄҐ').then(()=>fontVer++).catch(()=>{})}});
   sg.ws=packWs(a);save();refreshChips();
 }
@@ -516,58 +663,69 @@ list.addEventListener('click',e=>{if(!editSeg||!e.target.closest('.wedit'))retur
   if(k==='reset'){snap();WKEYS.forEach(p=>setWord(p,''));rerenderWedit()}
   if(k==='style'){snap();showTab('style',true);document.querySelector('.tabs').scrollIntoView({behavior:'smooth',block:'start'})}
 });
-function undo(){if(!hist.length)return;segs=JSON.parse(hist.pop());save();renderList()}
+function undo(){if(!hist.length)return;segs=JSON.parse(hist.pop());editSeg=null;save();renderList()}
 $('#undoBtn').onclick=undo;
 $('#addBtn').onclick=()=>{
   const t=video.currentTime||0,nx=segs.find(s=>s.s>t);snap();
-  segs.push({s:t,e:Math.max(t+.5,Math.min(t+2,nx?nx.s:t+2)),text:'Новий субтитр'});segs.sort((a,b)=>a.s-b.s);save();renderList();
-  const el=[...document.querySelectorAll('.seg')].find(r=>segs[+r.dataset.i].s===t);el?.querySelector('textarea').focus();
+  const ns={s:t,e:Math.max(t+.5,Math.min(t+2,nx?nx.s:t+2)),text:'Новий субтитр'};
+  segs.push(ns);segs.sort((a,b)=>a.s-b.s);fixOverlaps();save();renderList();
+  document.querySelector('.seg[data-i="'+segs.indexOf(ns)+'"] textarea')?.focus();
 };
 $('#shiftBtn').onclick=()=>{
   const box=document.createElement('div');box.className='tools';
   box.innerHTML='<input type="number" step="0.1" value="0.5" style="width:90px" aria-label="Секунди"> <button>Пізніше</button><button>Раніше</button><button>✕</button>';
   $('#shiftBtn').after(box);$('#shiftBtn').hidden=true;
   const [inp,later,earlier,close]=box.children;
-  const go=d=>{const v=+inp.value*d;if(!v)return;snap();segs.forEach(s=>{s.s=Math.max(0,s.s+v);s.e=Math.max(s.s+.1,s.e+v)});save();renderList()};
+  const go=d=>{const v=+inp.value*d;if(!v)return;snap();
+    segs.forEach(s=>{const os=s.s,oe=s.e;s.s=Math.max(0,s.s+v);s.e=Math.max(s.s+.1,s.e+v);
+      if(s.wt)s.wt=s.wt.map(x=>x&&[r3(Math.max(0,x[0]+v)),r3(Math.max(0,x[1]+v))]);if(s.s-os!==v||s.e-oe!==v)retime(s,os+v,oe+v)});
+    fixOverlaps();save();renderList()};
   later.onclick=()=>go(1);earlier.onclick=()=>go(-1);close.onclick=()=>{box.remove();$('#shiftBtn').hidden=false};
 };
-$('#regroupBtn').onclick=()=>{if(!segs.length)return;snap();segs=regroup(segs,style.maxWords);save();renderList();status('Субтитри перерозбито по '+style.maxWords+' сл.')};
+$('#regroupBtn').onclick=()=>{if(!segs.length)return;snap();segs=regroup(segs,style.maxWords,style.maxChars);editSeg=null;save();renderList();status('Субтитри перерозбито: до '+style.maxWords+' слів і '+style.maxChars+' символів.')};
 
 /* ---------- SRT / VTT ---------- */
 const stamp=(t,sep)=>{const ms=Math.round(Math.max(0,t)*1000),h=Math.floor(ms/3600000),m=Math.floor(ms/60000)%60,s=Math.floor(ms/1000)%60;
   return [h,m,s].map(x=>String(x).padStart(2,'0')).join(':')+sep+String(ms%1000).padStart(3,'0')};
-const toSRT=()=>segs.map((s,i)=>`${i+1}\n${stamp(s.s,',')} --> ${stamp(s.e,',')}\n${s.text}\n`).join('\n');
-const toVTT=()=>'WEBVTT\n\n'+segs.map(s=>`${stamp(s.s,'.')} --> ${stamp(s.e,'.')}\n${s.text}\n`).join('\n');
+const cueText=t=>String(t).replace(/-->/g,'→').split(/\n/).map(x=>x.trim()).filter(Boolean).join('\n');
+const toSRT=()=>segs.map((s,i)=>`${i+1}\n${stamp(s.s,',')} --> ${stamp(s.e,',')}\n${cueText(s.text)}\n`).join('\n');
+const toVTT=()=>'WEBVTT\n\n'+segs.map(s=>`${stamp(s.s,'.')} --> ${stamp(s.e,'.')}\n${cueText(s.text)}\n`).join('\n');
 function parseSubs(txt){
-  return txt.replace(/\r/g,'').split(/\n\s*\n/).map(b=>{const L=b.split('\n'),k=L.findIndex(l=>l.includes('-->'));if(k<0)return null;
-    const [a,z]=L[k].split('-->').map(x=>parseT(x.trim().split(' ')[0]));const text=L.slice(k+1).join(' ').replace(/<[^>]+>/g,'').trim();
-    return a!=null&&z!=null&&text?{s:a,e:z,text}:null}).filter(Boolean);
+  return txt.replace(/^﻿/,'').replace(/\r/g,'').split(/\n\s*\n/).map(b=>{const L=b.split('\n'),k=L.findIndex(l=>l.includes('-->'));if(k<0)return null;
+    const [a,z]=L[k].split('-->').map(x=>parseT(x.trim().split(' ')[0]));const text=L.slice(k+1).join(' ').replace(/<[^>]+>/g,'').replace(/\{\\[^}]*\}/g,'').replace(/\s+/g,' ').trim();
+    return a!=null&&z!=null&&text?{s:a,e:Math.max(z,a+.1),text}:null}).filter(Boolean).sort((x,y)=>x.s-y.s);
 }
-function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000)}
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000)}
 const base=()=>(file?.name||'video').replace(/\.[^.]+$/,'');
 $('#srtOut').onclick=()=>segs.length&&dl(new Blob([toSRT()],{type:'text/plain'}),base()+'.srt');
 $('#vttOut').onclick=()=>segs.length&&dl(new Blob([toVTT()],{type:'text/vtt'}),base()+'.vtt');
 $('#srtIn').onclick=()=>$('#srtFile').click();
-$('#srtFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const r=parseSubs(await f.text());
-  if(!r.length){status('Не вдалося прочитати субтитри з цього файлу.');return}snap();segs=r;save();renderList();status('Імпортовано '+r.length+' субтитрів.');e.target.value=''};
+$('#srtFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||asrBusy||exporting)return;const r=parseSubs(await f.text());
+  if(!r.length){status('Не вдалося прочитати субтитри з цього файлу.');return}snap();segs=r;fixOverlaps();editSeg=null;save();renderList();status('Імпортовано '+r.length+' субтитрів.')};
 
 /* ---------- style panel ---------- */
 $('#presets').innerHTML=Object.keys(PRESETS).map(n=>`<button data-p="${esc(n)}">${esc(n)}</button>`).join('');
 $('#presets').onclick=e=>{const n=e.target.dataset.p;if(!n)return;if(wmode){const P={...DEF,...PRESETS[n]};WKEYS.forEach(k=>setWord(k,P[k]))}else style={...DEF,...PRESETS[n]};renderControls();refreshFonts();loadFont();save()};
-function renderControls(){
-  $('#controls').innerHTML=CTRL.filter(c=>!wmode||WKEYS.includes(c[0])).map(([k,l,type,a,b,step])=>{
-    const v=cur()[k];let inp='';
-    if(type==='select')inp=`<select id="c-${k}">${a.map(([val,lab])=>`<option value="${esc(val)}"${String(val)===String(v)?' selected':''}>${esc(lab)}</option>`).join('')}</select>`;
-    if(type==='range')inp=`<input id="c-${k}" type="range" min="${a}" max="${b}" step="${step}" value="${v}">`;
-    if(type==='check')inp=`<input id="c-${k}" type="checkbox"${v?' checked':''}>`;
-    if(type==='color')inp=`<input id="c-${k}" type="color" value="${v}">`;
-    if(type==='fonts')return `<div class="ctl ctl-wide"><span>${l}</span><div class="fgrid" role="radiogroup" aria-label="Шрифт">${FONTS.map(f=>`<button type="button" class="fcard" data-font="${esc(f)}" role="radio"><small>${esc(f)}</small><span style="font-family:'${esc(f)}',sans-serif;font-size:${FSIZE[f]||22}px"></span></button>`).join('')}</div></div>`;
-    return `<label class="ctl"><span>${l}</span>${inp}</label>`}).join('');
+const openG=new Set(MOBILE?['Текст']:GROUPS.map(g=>g[0]));
+function ctlHtml([k,l,type,a,b,step]){
+  const v=cur()[k];let inp='';
+  if(type==='select')inp=`<select id="c-${k}">${a.map(([val,lab])=>`<option value="${esc(val)}"${String(val)===String(v)?' selected':''}>${esc(lab)}</option>`).join('')}</select>`;
+  if(type==='range')inp=`<input id="c-${k}" type="range" min="${a}" max="${b}" step="${step}" value="${esc(v)}">`;
+  if(type==='check')inp=`<input id="c-${k}" type="checkbox"${v?' checked':''}>`;
+  if(type==='color')inp=`<input id="c-${k}" type="color" value="${esc(col(v))}">`;
+  if(type==='fonts')return `<div class="ctl ctl-wide"><span>${l}</span><div class="fgrid" role="radiogroup" aria-label="Шрифт">${FONTS.map(f=>`<button type="button" class="fcard" data-font="${esc(f)}" role="radio"><small>${esc(f)}</small><span style="font-family:'${esc(f)}',sans-serif;font-size:${FSIZE[f]||22}px"></span></button>`).join('')}</div></div>`;
+  return `<label class="ctl"><span>${l}</span>${inp}</label>`;
 }
+function renderControls(){
+  $('#controls').innerHTML=GROUPS.map(([g,keys])=>{
+    const items=CTRL.filter(c=>keys.includes(c[0])&&(!wmode||WKEYS.includes(c[0])));if(!items.length)return'';
+    return `<details class="grp" data-g="${esc(g)}"${openG.has(g)||wmode?' open':''}><summary>${esc(g)}</summary><div>${items.map(ctlHtml).join('')}</div></details>`}).join('');
+}
+$('#controls').addEventListener('toggle',e=>{const g=e.target.dataset&&e.target.dataset.g;if(!g||wmode)return;e.target.open?openG.add(g):openG.delete(g)},true);
 $('#controls').addEventListener('input',e=>{
   const k=e.target.id.slice(2),def=CTRL.find(c=>c[0]===k);if(!def)return;
   const t=def[2];setVal(k,t==='check'?e.target.checked:(t==='range'||k==='weight')?+e.target.value:e.target.value);
-  if(!wmode&&k==='y'&&style.pos!=='free'){style.pos='free';const p=$('#c-pos');if(p)p.value='free'}
+  if(!wmode&&(k==='y'||k==='x')&&style.pos!=='free'){style.pos='free';const p=$('#c-pos');if(p)p.value='free'}
   if(k==='font'||k==='weight')loadFont();if(k==='weight'||k==='upper')refreshFonts();save();
 });
 $('#controls').addEventListener('click',e=>{const b=e.target.closest('.fcard');if(!b)return;setVal('font',b.dataset.font);loadFont();refreshFonts();save()});
@@ -578,6 +736,7 @@ function refreshFonts(){
     const sp=b.lastElementChild;sp.textContent=word;sp.style.fontWeight=c.weight});
 }
 function loadFont(){const c=cur();document.fonts.load(c.weight+' 40px "'+c.font+'"','Привіт ЇЄҐ').then(()=>fontVer++).catch(()=>{})}
+$('#gfcss').addEventListener('load',()=>{loadFont();fontVer++});
 renderControls();refreshFonts();loadFont();
 function updateMode(){
   const b=$('#wbanner'),on=!!(wmode&&editSeg&&wsel.size);
@@ -613,12 +772,14 @@ self.onmessage=async e=>{const m=e.data;try{
   else if(m.type==='run'){const opt={task:'transcribe',return_timestamps:true};if(m.lang)opt.language=m.lang;
     const out=await asr(m.audio,opt);self.postMessage({type:'result',chunks:out.chunks||[{timestamp:[0,null],text:out.text||''}]})}
 }catch(err){self.postMessage({type:'error',msg:String(err&&err.message||err)})}};`;
-let W=null,pend=null;
+let W=null,pend=null,workerURL=null;
 function wk(){
   if(W)return W;
-  W=new Worker(URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'})),{type:'module'});
+  if(!workerURL)workerURL=URL.createObjectURL(new Blob([workerSrc],{type:'text/javascript'}));
+  W=new Worker(workerURL,{type:'module'});
   W.onmessage=e=>{const m=e.data;if(m.type==='dl')return onDl(m.p);const p=pend;pend=null;if(!p)return;m.type==='error'?p.rej(new Error(m.msg)):p.res(m)};
-  W.onerror=e=>{const p=pend;pend=null;p?.rej(new Error(e.message||'Помилка фонового процесу'))};
+  /* a crashed worker is thrown away, so the next attempt starts clean instead of hanging */
+  W.onerror=e=>{const p=pend;pend=null;try{W.terminate()}catch(_){}W=null;p?.rej(new Error(e.message||'Помилка фонового процесу'))};
   return W;
 }
 const call=(msg,tr)=>new Promise((res,rej)=>{pend={res,rej};wk().postMessage(msg,tr||[])});
@@ -642,32 +803,61 @@ async function decodeAudio(f){
   const ch=[];for(let i=0;i<dec.numberOfChannels;i++)ch.push(dec.getChannelData(i));
   return to16k(ch,dec.sampleRate);
 }
-function ensureSrc(){const ac=audioCtx();if(!srcNode){srcNode=ac.createMediaElementSource(video);srcNode.connect(ac.destination)}return ac}
-/* Play the (already loaded) video silently and record its sound in real time.
-   Uses little memory, so it is the default on iPhone. Must be started inside the tap. */
-function startCapture(){
-  const ac=ensureSrc(),proc=ac.createScriptProcessor(4096,2,2),mute=ac.createGain();mute.gain.value=0;
-  srcNode.disconnect();srcNode.connect(proc);proc.connect(mute);mute.connect(ac.destination);
-  const cap={ac,proc,L:[],R:[],on:false};
-  proc.onaudioprocess=e=>{if(!cap.on||video.paused||video.seeking)return;cap.L.push(new Float32Array(e.inputBuffer.getChannelData(0)));cap.R.push(new Float32Array(e.inputBuffer.getChannelData(1)))};
-  capturing=true;video.pause();video.currentTime=0;cap.p=video.play();ac.resume();
+/* Real-time sound capture uses its own hidden <video>: the preview video is never routed
+   through WebAudio (on iPhone that permanently breaks its playback). On iPhone the element
+   is created and unlocked inside the tap, silently (gain 0). */
+function makeCapEl(url){
+  const el=document.createElement('video');el.setAttribute('playsinline','');el.setAttribute('webkit-playsinline','');el.preload='auto';el.src=url;
+  el.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';document.body.append(el);
+  const ac=audioCtx(),src=ac.createMediaElementSource(el),g=ac.createGain();g.gain.value=0;src.connect(g);g.connect(ac.destination);
+  ac.resume().catch(()=>{});
+  const ce={el,ac,src,g};ce.unlock=el.play().then(()=>el.pause()).catch(()=>{});return ce;
+}
+function dropCapEl(ce){if(!ce)return;try{ce.src.disconnect();ce.g.disconnect()}catch(_){}try{ce.el.pause();ce.el.removeAttribute('src');ce.el.load()}catch(_){}ce.el.remove()}
+function startCapture(ce){
+  const {ac,src,el}=ce,proc=ac.createScriptProcessor(4096,2,2),mute=ac.createGain();mute.gain.value=0;
+  src.disconnect();src.connect(proc);proc.connect(mute);mute.connect(ac.destination);
+  const cap={ac,proc,el,mute,L:[],R:[],on:false};
+  /* stored already as 16 kHz mono: 15 min take ~58 MB instead of ~320 MB */
+  proc.onaudioprocess=e=>{if(!cap.on||el.paused||el.seeking)return;const b=e.inputBuffer;cap.L.push(to16k([b.getChannelData(0),b.getChannelData(b.numberOfChannels>1?1:0)],ac.sampleRate))};
+  capturing=true;el.pause();el.currentTime=0;cap.p=el.play();ac.resume();
   return cap;
 }
 function stopCapture(cap){
-  if(!cap)return;cap.on=false;capturing=false;video.pause();
-  try{cap.proc.onaudioprocess=null;cap.proc.disconnect();srcNode.disconnect();srcNode.connect(cap.ac.destination)}catch(_){}
+  if(!cap)return;cap.on=false;capturing=false;try{cap.el.pause()}catch(_){}
+  try{cap.proc.onaudioprocess=null;cap.proc.disconnect();cap.mute.disconnect()}catch(_){}
 }
 async function captureMain(cap){
-  await cap.p;await cap.ac.resume();cap.on=true;
+  const el=cap.el;await cap.p;await cap.ac.resume();cap.on=true;
   await new Promise((r,j)=>{let last=-1,still=0;const t=setInterval(()=>{
-    status(`Зчитую звук: ${Math.round(video.currentTime/video.duration*100)}% — відео програється без звуку, не блокуй екран`);prog(video.currentTime/video.duration);
-    if(video.ended||video.currentTime>=video.duration-.05){clearInterval(t);r();return}
-    if(video.currentTime===last){if(++still>20){clearInterval(t);j(new Error('stalled'))}}else{still=0;last=video.currentTime}},300)});
+    status(`Зчитую звук: ${Math.round(el.currentTime/el.duration*100)}% — це йде в реальному часі, не блокуй екран`);prog(el.currentTime/el.duration);
+    if(el.ended||el.currentTime>=el.duration-.05){clearInterval(t);r();return}
+    if(el.currentTime===last){if(++still>20){clearInterval(t);j(new Error('stalled at '+el.currentTime.toFixed(1)))}}else{still=0;last=el.currentTime}},300)});
   stopCapture(cap);
-  const join=a=>{const o=new Float32Array(a.reduce((s,x)=>s+x.length,0));let k=0;a.forEach(x=>{o.set(x,k);k+=x.length});return o};
-  const L=join(cap.L),R=join(cap.R);cap.L=cap.R=null;
+  const a=joinF32(cap.L);cap.L=null;
   /* stretch to the exact video length so subtitle times don't drift */
-  return to16k([L,R],L.length/(video.duration||L.length/cap.ac.sampleRate));
+  const want=Math.round((el.duration||a.length/16000)*16000);
+  if(!want||Math.abs(want-a.length)<160)return a;
+  const o=new Float32Array(want),r=a.length/want;
+  for(let i=0;i<want;i++){const x=i*r,j=Math.floor(x),f=x-j;o[i]=(a[j]||0)*(1-f)+(a[j+1]||a[j]||0)*f}
+  return o;
+}
+const joinF32=a=>{const o=new Float32Array(a.reduce((s,x)=>s+x.length,0));let k=0;a.forEach(x=>{o.set(x,k);k+=x.length});return o};
+/* Sound for on-device recognition / WAV fallback: decode the cut-out AAC track in ~3 MB
+   pieces (a few minutes each) instead of the whole video file, so memory stays small */
+async function audioFromTrack(f,onp){
+  const ex=await extractAudio(f,3e6),ac=audioCtx(),out=[],n=ex.parts.length;
+  for(let i=0;i<n;i++){const P=ex.parts[i];onp&&onp(i,n);
+    const buf=await P.blob().arrayBuffer();
+    const dec=await new Promise((res,rej)=>{const p=ac.decodeAudioData(buf,res,rej);p&&p.catch&&p.catch(rej)});
+    const ch=[];for(let c=0;c<dec.numberOfChannels;c++)ch.push(dec.getChannelData(c));
+    const a=to16k(ch,dec.sampleRate);
+    /* pieces overlap by 3 s: keep each moment once */
+    const s0=isFinite(P.from)?Math.round((P.from-P.start)*16000):0,s1=isFinite(P.to)?Math.round((P.to-P.start)*16000):a.length;
+    out.push(a.slice(Math.max(0,s0),Math.min(a.length,s1)))}
+  let a=joinF32(out);const sh=Math.round(ex.shift*16000);
+  if(sh<0)a=a.subarray(Math.min(a.length,-sh));else if(sh>0){const o=new Float32Array(a.length+sh);o.set(a,sh);a=o}
+  return a;
 }
 function cutPoints(a,sr=16000,max=28){
   const pts=[0];let p=0;const win=sr*.1|0;
@@ -677,6 +867,126 @@ function cutPoints(a,sr=16000,max=28){
   pts.push(a.length);return pts;
 }
 const rms=a=>{let e=0;for(let i=0;i<a.length;i+=8)e+=a[i]*a[i];return Math.sqrt(e/(a.length/8))};
+
+/* ---------- MP4 / MOV reading (no decoding) ---------- */
+const u32=(u,p)=>u[p]*16777216+(u[p+1]<<16)+(u[p+2]<<8)+u[p+3];
+const typ=(u,p)=>String.fromCharCode(u[p],u[p+1],u[p+2],u[p+3]);
+const w32=(u,o,v)=>{u[o]=Math.floor(v/16777216)&255;u[o+1]=v>>>16&255;u[o+2]=v>>>8&255;u[o+3]=v&255};
+const mp4err=(code,msg)=>Object.assign(new Error(msg),{code});
+const TOPBOX=new Set(['ftyp','moov','mdat','free','skip','wide','uuid','pnot','meta','moof','mfra','sidx','styp','emsg','prft','junk','PICT']);
+const DV=new Set(['dvh1','dvhe','dva1','dvav']);
+async function readMp4(f){
+  const rd=async(a,b)=>new Uint8Array(await f.slice(a,b).arrayBuffer());
+  let p=0,moov=null,ftyp=null,frag=false,n=0;
+  while(p+8<=f.size){
+    const h=await rd(p,Math.min(p+16,f.size));let sz=u32(h,0);const t=typ(h,4);
+    if(!n&&!TOPBOX.has(t))throw mp4err('notmp4','не MP4/MOV');
+    if(sz===1)sz=u32(h,8)*4294967296+u32(h,12);else if(sz===0)sz=f.size-p;
+    if(sz<8)throw mp4err('broken','пошкоджений файл');
+    if(t==='moov')moov={p,sz};else if(t==='ftyp')ftyp={p,sz};else if(t==='moof'){frag=true;if(moov)break}
+    p+=sz;if(++n>200000)break;
+  }
+  if(!moov)throw mp4err('nomoov','немає moov');
+  if(moov.sz>64e6)throw mp4err('big','moov завеликий');
+  const m=await rd(moov.p,moov.p+moov.sz);
+  const ftypB=ftyp&&ftyp.sz<4096?await rd(ftyp.p,ftyp.p+ftyp.sz):new Uint8Array(0);
+  const kids=(a,b)=>{const r=[];let q=a;while(q+8<=b){let sz=u32(m,q),hs=8;if(sz===1){sz=u32(m,q+8)*4294967296+u32(m,q+12);hs=16}else if(sz===0)sz=b-q;if(sz<8||q+sz>b)break;r.push({t:typ(m,q+4),p:q,sz,hs});q+=sz}return r};
+  const find=(arr,t)=>arr.find(x=>x.t===t),inside=x=>kids(x.p+x.hs,x.p+x.sz);
+  const top=kids(8,m.length),mvhd=find(top,'mvhd');
+  const movieTS=mvhd?u32(m,mvhd.p+mvhd.hs+(m[mvhd.p+mvhd.hs]?20:12)):0;
+  const trks=top.filter(x=>x.t==='trak').map(tr=>{
+    const tk=inside(tr),tkhd=find(tk,'tkhd'),mdia=find(tk,'mdia');if(!mdia)return null;
+    const mk=inside(mdia),hdlr=find(mk,'hdlr'),mdhd=find(mk,'mdhd'),minf=find(mk,'minf');
+    const kind=hdlr&&hdlr.sz>=hdlr.hs+12?typ(m,hdlr.p+hdlr.hs+8):'';
+    const mi=minf?inside(minf):[],stbl=find(mi,'stbl'),sk=stbl?inside(stbl):[],stsd=find(sk,'stsd');
+    const fmt=stsd&&stsd.sz>=stsd.hs+16?typ(m,stsd.p+stsd.hs+12):'';
+    const ts=mdhd?u32(m,mdhd.p+mdhd.hs+(m[mdhd.p+mdhd.hs]?20:12)):0;
+    /* edit list → presentation time = decode time + shift */
+    let shift=0;const edts=find(tk,'edts'),elst=edts&&find(inside(edts),'elst');
+    if(elst&&ts&&movieTS){const v=m[elst.p+elst.hs],cnt=u32(m,elst.p+elst.hs+4);let q=elst.p+elst.hs+8,empty=0;
+      for(let i=0;i<cnt&&q+12<=elst.p+elst.sz;i++){let d,mt;
+        if(v){d=u32(m,q)*4294967296+u32(m,q+4);const hi=u32(m,q+8);mt=hi>=0x80000000?-1:hi*4294967296+u32(m,q+12);q+=20}
+        else{d=u32(m,q);mt=(m[q+4]<<24|m[q+5]<<16|m[q+6]<<8|m[q+7]);q+=12}
+        if(mt<0){empty+=d;continue}shift=empty/movieTS-mt/ts;break}}
+    let hdr=false;
+    if(kind==='vide'&&stsd){if(DV.has(fmt))hdr=true;else{const e=stsd.p+stsd.sz;
+      for(let i=stsd.p;i+12<e;i++){const t=typ(m,i);
+        if(t==='dvcC'||t==='dvvC'||t==='dvwC'){hdr=true;break}
+        if(t==='colr'&&typ(m,i+4)==='nclx'){const tc=(m[i+10]<<8)|m[i+11];if(tc===16||tc===18){hdr=true;break}}}}}
+    return {tr,tk,tkhd,mdia,mk,mdhd,minf,mi,stbl,sk,stsd,kind,fmt,ts,shift,hdr,enabled:tkhd?!!(m[tkhd.p+tkhd.hs+3]&1):true};
+  }).filter(Boolean);
+  return {f,m,ftypB,frag,mvhd,movieTS,trks,find,inside};
+}
+async function probeMp4(f){
+  try{const mp=await readMp4(f),snd=mp.trks.filter(t=>t.kind==='soun');
+    return {hasAudio:snd.length>0,mp4a:snd.some(t=>t.fmt==='mp4a'),hdr:mp.trks.some(t=>t.hdr),frag:mp.frag}}
+  catch(e){return {}}
+}
+function sampleTable(mp,T){
+  const {m,find}=mp,stsz=find(T.sk,'stsz'),stsc=find(T.sk,'stsc'),stco=find(T.sk,'stco')||find(T.sk,'co64'),stts=find(T.sk,'stts');
+  if(!stsz||!stsc||!stco||!stts)throw mp4err('tables','немає таблиць');
+  const is64=stco.t==='co64';
+  let q=stsz.p+stsz.hs+4;const ssize=u32(m,q),n=u32(m,q+4);q+=8;
+  const size=new Uint32Array(n);for(let i=0;i<n;i++)size[i]=ssize||u32(m,q+i*4);
+  let q2=stco.p+stco.hs+4;const nc=u32(m,q2);q2+=4;
+  const coff=i=>is64?u32(m,q2+i*8)*4294967296+u32(m,q2+i*8+4):u32(m,q2+i*4);
+  let q3=stsc.p+stsc.hs+4;const ec=u32(m,q3);q3+=4;
+  const runs=[];for(let i=0;i<ec;i++)runs.push([u32(m,q3+i*12),u32(m,q3+i*12+4)]);
+  const off=new Float64Array(n),chunks=[];let s=0;
+  for(let c=1,r=0;c<=nc&&runs.length;c++){while(r+1<runs.length&&runs[r+1][0]<=c)r++;let o=coff(c-1),b=0;
+    for(let k=0;k<runs[r][1]&&s<n;k++,s++){off[s]=o;o+=size[s];b+=size[s]}chunks.push([coff(c-1),b])}
+  const dur=new Uint32Array(n);let q4=stts.p+stts.hs+4;const te=u32(m,q4);q4+=4;
+  for(let i=0,k=0;i<te&&k<n;i++){const cnt=u32(m,q4+i*8),d=u32(m,q4+i*8+4);for(let j=0;j<cnt&&k<n;j++)dur[k++]=d}
+  return {n:s,size,off,dur,chunks,stco,is64};
+}
+/* small sound track: copy it whole (edit list included) and only rewrite chunk offsets */
+function buildSingle(mp,T,S){
+  const {m,mvhd}=mp,mv=m.slice(mvhd.p,mvhd.p+mvhd.sz),tk=m.slice(T.tr.p,T.tr.p+T.tr.sz);
+  const hdr=(sz,t)=>{const u=new Uint8Array(8);w32(u,0,sz);for(let i=0;i<4;i++)u[4+i]=t.charCodeAt(i);return u};
+  const total=S.chunks.reduce((a,c)=>a+c[1],0),moovSize=8+mv.length+tk.length;
+  let pos=mp.ftypB.length+moovSize+8;const base=S.stco.p-T.tr.p+S.stco.hs+8;
+  S.chunks.forEach(([o,b],i)=>{if(S.is64){w32(tk,base+i*8,Math.floor(pos/4294967296));w32(tk,base+i*8+4,pos%4294967296)}else w32(tk,base+i*4,pos);pos+=b});
+  return new Blob([mp.ftypB,hdr(moovSize,'moov'),mv,tk,hdr(8+total,'mdat'),...S.chunks.filter(c=>c[1]).map(([o,b])=>mp.f.slice(o,o+b))],{type:'audio/mp4'});
+}
+/* big sound track: a separate small .m4a for every piece of samples [a,b) */
+function buildPart(mp,T,S,a,b){
+  const {m,find}=mp,B=(t,...ps)=>{const len=8+ps.reduce((x,p)=>x+p.length,0),u=new Uint8Array(len);w32(u,0,len);for(let i=0;i<4;i++)u[4+i]=t.charCodeAt(i);let o=8;ps.forEach(p=>{u.set(p,o);o+=p.length});return u};
+  const cp=x=>m.slice(x.p,x.p+x.sz),N=b-a;
+  let mdur=0;for(let i=a;i<b;i++)mdur+=S.dur[i];
+  const setDur=(u,hs,v64,off0,off1,val)=>{const o=hs+(v64?off1:off0);if(v64){w32(u,o,Math.floor(val/4294967296));w32(u,o+4,val%4294967296)}else w32(u,o,Math.min(val,4294967295))};
+  const movDur=Math.round(mdur/T.ts*mp.movieTS);
+  const mvhd=cp(mp.mvhd);setDur(mvhd,mp.mvhd.hs,mvhd[mp.mvhd.hs],16,24,movDur);
+  const tkhd=cp(T.tkhd);setDur(tkhd,T.tkhd.hs,tkhd[T.tkhd.hs],20,28,movDur);
+  const mdhd=cp(T.mdhd);setDur(mdhd,T.mdhd.hs,mdhd[T.mdhd.hs],16,24,mdur);
+  const runs=[];for(let i=a;i<b;i++){const d=S.dur[i];if(runs.length&&runs[runs.length-1][1]===d)runs[runs.length-1][0]++;else runs.push([1,d])}
+  const stts=new Uint8Array(8+runs.length*8);w32(stts,4,runs.length);runs.forEach(([c,d],i)=>{w32(stts,8+i*8,c);w32(stts,12+i*8,d)});
+  const stsc=new Uint8Array(20);w32(stsc,4,1);w32(stsc,8,1);w32(stsc,12,1);w32(stsc,16,1);
+  const stsz=new Uint8Array(12+N*4);w32(stsz,8,N);for(let i=0;i<N;i++)w32(stsz,12+i*4,S.size[a+i]);
+  const stco=new Uint8Array(8+N*4);w32(stco,4,N);
+  const moov=()=>B('moov',mvhd,B('trak',tkhd,B('mdia',mdhd,...T.mk.filter(x=>x.t!=='mdhd'&&x.t!=='minf').map(cp),
+    B('minf',...T.mi.filter(x=>x.t!=='stbl').map(cp),B('stbl',cp(T.stsd),B('stts',stts),B('stsc',stsc),B('stsz',stsz),B('stco',stco))))));
+  let pos=mp.ftypB.length+moov().length+8,bytes=0;const slices=[];
+  for(let i=a;i<b;i++){w32(stco,8+(i-a)*4,pos+bytes);const o=S.off[i],z=S.size[i];
+    const L=slices[slices.length-1];if(L&&L[1]===o)L[1]=o+z;else slices.push([o,o+z]);bytes+=z}
+  const mdat=new Uint8Array(8);w32(mdat,0,8+bytes);mdat.set([109,100,97,116],4);
+  return new Blob([mp.ftypB,moov(),mdat,...slices.map(([x,y])=>mp.f.slice(x,y))],{type:'audio/mp4'});
+}
+async function extractAudio(f,lim){
+  const mp=await readMp4(f),snd=mp.trks.filter(t=>t.kind==='soun');
+  if(!snd.length)throw mp4err('noaudio','немає звукової доріжки');
+  /* several sound tracks (e.g. spatial audio + stereo): take an enabled AAC one */
+  const cand=snd.filter(t=>t.fmt==='mp4a'&&t.stbl&&t.stsd),T=cand.find(t=>t.enabled)||cand[0];
+  if(!T)throw mp4err('codec','кодек звуку '+snd.map(t=>t.fmt||'?').join('/'));
+  const S=sampleTable(mp,T);if(!S.n)throw mp4err(mp.frag?'frag':'empty',mp.frag?'фрагментований MP4':'порожня доріжка');
+  const total=S.chunks.reduce((a,c)=>a+c[1],0);
+  if(!lim&&total<23.5e6)return {single:buildSingle(mp,T,S)};
+  const t0=new Float64Array(S.n+1);for(let i=0;i<S.n;i++)t0[i+1]=t0[i]+S.dur[i]/T.ts;
+  const LIM=lim||20e6,parts=[];let a=0,from=-Infinity;
+  while(a<S.n){let b=a,bytes=0;while(b<S.n&&bytes+S.size[b]<=LIM){bytes+=S.size[b];b++}if(b===a)b++;
+    const to=b<S.n?t0[b]:Infinity;parts.push({a,b,start:t0[a],dur:t0[b]-t0[a],from,to});if(b>=S.n)break;
+    let na=b;while(na-1>a&&t0[na-1]>=t0[b]-3)na--;a=na;from=to} /* 3 s overlap, words are kept once */
+  return {parts:parts.map(p=>({...p,blob:()=>buildPart(mp,T,S,p.a,p.b)})),shift:T.shift};
+}
 
 /* ---------- cloud recognition (Groq, Whisper large-v3) ---------- */
 let lastGroq='';
@@ -688,104 +998,79 @@ function wav16(a){
   for(let i=0;i<a.length;i++){const x=Math.max(-1,Math.min(1,a[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true)}
   return new Blob([b],{type:'audio/wav'});
 }
-/* Cut the AAC sound track out of an MP4/MOV without decoding anything (cheap on iPhone) */
-async function extractAudioTrack(f){
-  const rd=async(a,b)=>new Uint8Array(await f.slice(a,b).arrayBuffer());
-  const u32=(u,p)=>u[p]*16777216+(u[p+1]<<16)+(u[p+2]<<8)+u[p+3];
-  const typ=(u,p)=>String.fromCharCode(u[p],u[p+1],u[p+2],u[p+3]);
-  let p=0,moov=null,ftyp=null;
-  while(p+8<=f.size){
-    const h=await rd(p,Math.min(p+16,f.size));let sz=u32(h,0);const t=typ(h,4);
-    if(sz===1)sz=u32(h,8)*4294967296+u32(h,12);else if(sz===0)sz=f.size-p;
-    if(sz<8)throw new Error('пошкоджений файл');
-    if(t==='moov')moov={p,sz};if(t==='ftyp')ftyp={p,sz};p+=sz;
-  }
-  if(!moov||moov.sz>64e6)throw new Error('немає moov');
-  const m=await rd(moov.p,moov.p+moov.sz);
-  const kids=(a,b)=>{const r=[];let q=a;while(q+8<=b){let sz=u32(m,q),hs=8;if(sz===1){sz=u32(m,q+8)*4294967296+u32(m,q+12);hs=16}else if(sz===0)sz=b-q;if(sz<8||q+sz>b)break;r.push({t:typ(m,q+4),p:q,sz,hs});q+=sz}return r};
-  const find=(arr,t)=>arr.find(x=>x.t===t),inside=x=>kids(x.p+x.hs,x.p+x.sz);
-  const top=kids(8,m.length),mvhd=find(top,'mvhd');
-  let trak=null,stbl=null;
-  for(const tr of top.filter(x=>x.t==='trak')){
-    const mdia=find(inside(tr),'mdia');if(!mdia)continue;const mk=inside(mdia),hdlr=find(mk,'hdlr');
-    if(!hdlr||typ(m,hdlr.p+hdlr.hs+8)!=='soun')continue;
-    const minf=find(mk,'minf'),st=minf&&find(inside(minf),'stbl');if(st){trak=tr;stbl=st;break}
-  }
-  if(!trak||!mvhd)throw new Error('немає звукової доріжки');
-  const sk=inside(stbl),stsd=find(sk,'stsd');
-  const fmt=stsd?typ(m,stsd.p+stsd.hs+12):'';if(fmt!=='mp4a')throw new Error('кодек '+fmt);
-  const stsz=find(sk,'stsz'),stsc=find(sk,'stsc'),stco=find(sk,'stco')||find(sk,'co64');
-  if(!stsz||!stsc||!stco)throw new Error('немає таблиць');
-  const is64=stco.t==='co64';
-  let q=stsz.p+stsz.hs+4;const ssize=u32(m,q),scount=u32(m,q+4);q+=8;
-  const sizeAt=i=>ssize||u32(m,q+i*4);
-  let q2=stco.p+stco.hs+4;const ncount=u32(m,q2);q2+=4;
-  const offAt=i=>is64?u32(m,q2+i*8)*4294967296+u32(m,q2+i*8+4):u32(m,q2+i*4);
-  let q3=stsc.p+stsc.hs+4;const ec=u32(m,q3);q3+=4;
-  const runs=[];for(let i=0;i<ec;i++)runs.push([u32(m,q3+i*12),u32(m,q3+i*12+4)]);
-  const chunks=[];let s=0;
-  for(let c=1,r=0;c<=ncount;c++){while(r+1<runs.length&&runs[r+1][0]<=c)r++;let b=0;for(let k=0;k<runs[r][1]&&s<scount;k++,s++)b+=sizeAt(s);chunks.push([offAt(c-1),b])}
-  const total=chunks.reduce((a,c)=>a+c[1],0);
-  if(!total)throw new Error('порожня доріжка');
-  const ftypB=ftyp?await rd(ftyp.p,ftyp.p+ftyp.sz):new Uint8Array(0);
-  const mv=m.slice(mvhd.p,mvhd.p+mvhd.sz),tk=m.slice(trak.p,trak.p+trak.sz);
-  const w32=(u,o,v)=>{u[o]=Math.floor(v/16777216)&255;u[o+1]=v>>>16&255;u[o+2]=v>>>8&255;u[o+3]=v&255};
-  const hdr=(sz,t)=>{const u=new Uint8Array(8);w32(u,0,sz);for(let i=0;i<4;i++)u[4+i]=t.charCodeAt(i);return u};
-  const moovSize=8+mv.length+tk.length;
-  let pos=ftypB.length+moovSize+8;const base=stco.p-trak.p+stco.hs+8;
-  chunks.forEach(([o,b],i)=>{if(is64){w32(tk,base+i*8,Math.floor(pos/4294967296));w32(tk,base+i*8+4,pos%4294967296)}else w32(tk,base+i*4,pos);pos+=b});
-  return new Blob([ftypB,hdr(moovSize,'moov'),mv,tk,hdr(8+total,'mdat'),...chunks.filter(c=>c[1]).map(([o,b])=>f.slice(o,o+b))],{type:'audio/mp4'});
-}
-async function groqPost(blob,name,lang,key){
+const userErr=(msg,det)=>Object.assign(new Error(msg),{user:true,det});
+/* XHR instead of fetch: shows real upload progress on slow mobile internet */
+function xhrPost(url,gkey,fd,onUp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);x.setRequestHeader('Authorization','Bearer '+gkey);x.timeout=15*60e3;
+  if(onUp)x.upload.onprogress=e=>{if(e.lengthComputable)onUp(e.loaded/e.total)};
+  x.onload=()=>{const m=/(?:^|\n)retry-after:\s*(\d+)/i.exec(x.getAllResponseHeaders()||'');res({status:x.status,text:x.responseText,ra:m?+m[1]:0})};x.onerror=()=>rej(new Error('network'));x.ontimeout=()=>rej(new Error('timeout'));x.send(fd)})}
+async function groqPost(blob,name,lang,gkey,onUp){
   let r;
   for(let tries=0;;tries++){
     const fd=new FormData();fd.append('file',blob,name);fd.append('model','whisper-large-v3');
     fd.append('response_format','verbose_json');fd.append('timestamp_granularities[]','segment');fd.append('timestamp_granularities[]','word');
     fd.append('temperature','0');if(LANG[lang])fd.append('language',LANG[lang]);
-    try{r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+key},body:fd})}
-    catch(e){if(tries<2){await new Promise(z=>setTimeout(z,2000));continue}throw new Error('Немає зв’язку з Groq. Перевір інтернет.')}
-    if((r.status===429||r.status>=500)&&tries<3){await new Promise(z=>setTimeout(z,(+r.headers.get('retry-after')||5)*1000));continue}
+    try{r=await xhrPost('https://api.groq.com/openai/v1/audio/transcriptions',gkey,fd,onUp)}
+    catch(e){if(tries<2){await sleep(2000);continue}throw userErr('Немає зв’язку з Groq. Перевір інтернет і спробуй ще раз.',e.message)}
+    if((r.status===429||r.status>=500)&&tries<3){await sleep((r.ra||5)*1000);continue}
     break;
   }
-  if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(_){}
-    const e=new Error(r.status===401?'ключ Groq неправильний — скопіюй його ще раз.':'Groq відповів: '+(m||r.status));e.status=r.status;throw e}
-  const j=await r.json();lastGroq+=(j.text||'')+' ';return j;
+  let j=null;try{j=JSON.parse(r.text)}catch(_){}
+  if(r.status<200||r.status>=300){const m=j&&j.error&&j.error.message||'';
+    if(r.status===401)throw Object.assign(userErr('Ключ Groq не підходить — скопіюй його ще раз на console.groq.com/keys.','401 '+m),{status:401});
+    if(r.status===429)throw Object.assign(userErr('Groq тимчасово обмежив запити (ліміт безкоштовного ключа). Спробуй за кілька хвилин.','429 '+m),{status:429});
+    throw Object.assign(new Error('Groq '+r.status+(m?': '+m:'')),{status:r.status})}
+  if(!j)throw Object.assign(new Error('Groq: неочікувана відповідь'),{status:502});
+  lastGroq+=(j.text||'')+' ';return j;
 }
+/* Groq segments + word times → raw subtitles that keep each word's exact time (wt) */
 function groqParse(j,off,dur,raw){
-  const words=j.words||[];
-  if(!(j.segments||[]).length&&(j.text||'').trim())j.segments=[{start:0,end:dur,text:j.text}];
-  (j.segments||[]).forEach(sg=>{
+  const words=(j.words||[]).filter(w=>w&&w.word!=null&&isFinite(w.start)),used=new Set();
+  let sj=j.segments||[];
+  if(!sj.length&&(j.text||'').trim())sj=[{start:0,end:dur,text:j.text}];
+  sj.forEach(sg=>{
     const tx=(sg.text||'').trim();if(!tx||(sg.no_speech_prob>.95&&sg.avg_logprob<-1))return;
-    const toks=tx.split(/\s+/),ws=words.filter(w=>w.start>=sg.start-.05&&w.start<sg.end);
-    if(ws.length===toks.length)toks.forEach((t,k)=>raw.push({s:ws[k].start+off,e:Math.max(ws[k].end,ws[k].start+.05)+off,text:t}));
-    else raw.push({s:sg.start+off,e:Math.max(sg.end,sg.start+.3)+off,text:tx});
+    const toks=splitW(tx),idx=[];words.forEach((w,i)=>{if(!used.has(i)&&w.start>=sg.start-.3&&w.start<sg.end+.3)idx.push(i)});
+    const mp=alignWords(idx.map(i=>words[i].word),toks);
+    const wt=toks.map((_,k)=>{if(mp[k]<0)return null;const i=idx[mp[k]],w=words[i];used.add(i);return[r3(w.start+off),r3(Math.max(w.end,w.start+.05)+off)]});
+    let s=sg.start+off,e=Math.max(sg.end,sg.start+.3)+off;const kn=wt.filter(Boolean);
+    if(kn.length){s=Math.min(s,kn[0][0]);e=Math.max(e,kn[kn.length-1][1])}
+    raw.push({s:r3(s),e:r3(e),text:toks.join(' '),wt:packWs(wt)});
   });
 }
-async function groqRun(audio,lang,key,onp){
+async function groqRun(audio,lang,gkey,onp){
   const pts=cutPoints(audio,16000,600),n=pts.length-1,raw=[];
   for(let i=0;i<n;i++){
     onp(i,n);const piece=audio.subarray(pts[i],pts[i+1]);if(!(rms(piece)>=.0005))continue;
-    groqParse(await groqPost(wav16(piece),'audio.wav',lang,key),pts[i]/16000,piece.length/16000,raw);
+    groqParse(await groqPost(wav16(piece),'audio.wav',lang,gkey),pts[i]/16000,piece.length/16000,raw);
   }
   return raw;
 }
-const engineSel=$('#engine'),keyInp=$('#groqKey');
-engineSel.value=ls.get('subs:engine')||(MOBILE?'cloud':'local');keyInp.value=ls.get('subs:groq')||'';
+const engineSel=$('#engine'),keyInp=$('#groqKey'),keepKey=$('#keepKey');
+if(IOS){const o=engineSel.querySelector('option[value=local]');o.disabled=true;o.textContent='На цьому пристрої (не для iPhone — забракне пам’яті)'}
+const sess={get(){try{return sessionStorage.getItem('subs:groq')||''}catch(_){return''}},set(v){try{v?sessionStorage.setItem('subs:groq',v):sessionStorage.removeItem('subs:groq')}catch(_){}}};
+const keyStore={get:()=>ls.get('subs:groq')||sess.get()||'',
+  set(v){if(keepKey.checked){ls.set('subs:groq',v);sess.set('')}else{ls.del('subs:groq');sess.set(v)}}};
+keepKey.checked=ls.get('subs:keep')!==false;
+engineSel.value=ls.get('subs:engine')||(MOBILE?'cloud':'local');if(IOS)engineSel.value='cloud';keyInp.value=keyStore.get();
 const syncEngine=()=>{const c=$('.card');c.classList.toggle('useCloud',engineSel.value==='cloud');c.classList.toggle('useLocal',engineSel.value!=='cloud');ls.set('subs:engine',engineSel.value)};
 engineSel.onchange=syncEngine;syncEngine();
-keyInp.onchange=()=>ls.set('subs:groq',keyInp.value.trim());
+keyInp.onchange=()=>keyStore.set(keyInp.value.trim());
+keepKey.onchange=()=>{ls.set('subs:keep',keepKey.checked);keyStore.set(keyInp.value.trim())};
 
+const setBusy=b=>{asrBusy=b;refreshBtns()};
 $('#asrBtn').onclick=async()=>{
-  if(!file)return;
-  const engine=engineSel.value,key=keyInp.value.trim();
-  if(engine==='cloud'&&!key){status('Спершу встав ключ Groq (кнопка «Отримати ключ →»), або вибери «На цьому пристрої».');keyInp.focus();return}
-  if(key)ls.set('subs:groq',key);
-  const btn=$('#asrBtn');btn.disabled=true;$('#expBtn').disabled=true;video.pause();
+  if(!file||asrBusy||exporting)return;
+  const engine=engineSel.value,gkey=keyInp.value.trim();
+  if(engine==='cloud'&&!gkey){status('Спершу встав ключ Groq (кнопка «Отримати ключ →»), або вибери «На цьому пристрої».');keyInp.focus();return}
+  if(probe&&probe.hasAudio===false){status('У цьому відео немає звуку — розпізнавати нічого. Субтитри можна додати вручну («+ Додати тут») або імпортувати .srt.');return}
+  if(segs.length&&!arm('asr','Субтитри вже є. Натисни «Розпізнати» ще раз, щоб замінити їх новими (повернути старі можна кнопкою «↶ Скасувати»).'))return;
+  if(gkey)keyStore.set(gkey);
+  const myFile=file,myURL=videoURL;
+  setBusy(true);video.pause();
   const t0=Date.now();let diag='';lastGroq='';
-  let cap=null;
-  /* iPhone: unlock the video inside the tap so it may play later without a new tap */
-  const unlock=(IOS&&engine!=='cloud')?video.play().then(()=>video.pause()).catch(()=>{}):Promise.resolve();
-  if(engine!=='cloud')audioCtx().resume();
+  let cap=null,ce=null;
+  /* iPhone: prepare the hidden capture video inside the tap, in case the slow path is needed */
+  if(IOS&&(engine!=='cloud'||!probe||!probe.mp4a)){try{ce=makeCapEl(myURL)}catch(_){ce=null}}
   const model=$('#model').value,lang=$('#lang').value;let device=$('#device').value;
   const stage=st=>ls.set('subs:busy',{t:Date.now(),model,engine,stage:st});
   stage('audio');
@@ -793,32 +1078,43 @@ $('#asrBtn').onclick=async()=>{
     let raw=null;
     if(engine==='cloud'){
       status('Вирізаю звукову доріжку…');prog(.05);
-      let blob=null,name='audio.m4a';
-      try{blob=await extractAudioTrack(file)}catch(e){diag='доріжка: '+e.message}
-      if(!blob&&file.size<24e6){blob=file;name='video.mp4'}
-      if(blob&&blob.size<24.5e6){
-        stage('cloud');status('Розпізнаю в хмарі…');prog(.3);
-        try{raw=[];groqParse(await groqPost(blob,name,lang,key),0,video.duration||0,raw);diag=`спосіб: ${name}, ${(blob.size/1048576).toFixed(1)} МБ`}
-        catch(e){if(e.status===401||!e.status)throw e;raw=null;diag='Groq не прийняв доріжку: '+e.message}
-      }
+      let ex=null;
+      try{ex=await extractAudio(myFile)}catch(e){if(e.code==='noaudio')throw userErr('У цьому відео немає звукової доріжки — розпізнавати нічого.');diag='доріжка: '+e.message}
+      const tryCloud=async fn=>{try{await fn()}catch(e){if(e.status===401||e.status===429||!e.status)throw e;raw=null;diag+=' · Groq не прийняв: '+e.message}};
+      if(ex&&ex.single){stage('cloud');status('Надсилаю звук у хмару…');
+        await tryCloud(async()=>{const j=await groqPost(ex.single,'audio.m4a',lang,gkey,p=>{prog(.1+.5*p);if(p<1)status(`Надсилаю звук у хмару: ${Math.round(p*100)}%`);else status('Розпізнаю в хмарі…')});
+          raw=[];groqParse(j,0,video.duration||0,raw);diag=`спосіб: m4a, ${(ex.single.size/1048576).toFixed(1)} МБ`})}
+      else if(ex&&ex.parts){stage('cloud');
+        await tryCloud(async()=>{const out=[],n=ex.parts.length;
+          for(let i=0;i<n;i++){const P=ex.parts[i],blob=P.blob();
+            const j=await groqPost(blob,'audio.m4a',lang,gkey,p=>{prog(.05+.9*(i+p)/n);status(p<1?`Надсилаю частину ${i+1} з ${n}: ${Math.round(p*100)}%`:`Розпізнаю частину ${i+1} з ${n}…`)});
+            const tmp=[];groqParse(j,P.start,P.dur,tmp);
+            /* parts overlap by 3 s: each word is kept from exactly one part */
+            tmp.flatMap(wordsOf).forEach(w=>{if(w.s>=P.from&&w.s<P.to)out.push({s:r3(w.s+ex.shift),e:r3(w.e+ex.shift),text:w.w,wt:w.real?[[r3(w.s+ex.shift),r3(w.e+ex.shift)]]:undefined})})}
+          raw=out;diag=`спосіб: m4a частинами (${n})`})}
+      else if(myFile.size<24e6){stage('cloud');status('Надсилаю відео у хмару…');
+        await tryCloud(async()=>{const j=await groqPost(myFile,'video.mp4',lang,gkey,p=>{prog(.1+.5*p);status(p<1?`Надсилаю відео у хмару: ${Math.round(p*100)}%`:'Розпізнаю в хмарі…')});
+          raw=[];groqParse(j,0,video.duration||0,raw);diag+=' · спосіб: весь файл'})}
     }
     if(!raw){
     status('Витягую звук з відео…');prog(0);
     let audio=null,method='decode';
-    if(!IOS||file.size<200*1048576){try{audio=await decodeAudio(file)}catch(e){audio=null}}
+    try{audio=await audioFromTrack(myFile,(i,n)=>{status(`Витягую звук з відео: ${Math.round(i/n*100)}%…`);prog(i/n)});method='track'}catch(e){audio=null;diag+=(diag?' · ':'')+'track: '+e.message}
+    /* decoding a big file at once runs iPhone out of memory */
+    if(!audio&&(!IOS||myFile.size<60*1048576)){try{audio=await decodeAudio(myFile);method='decode'}catch(e){audio=null}}
     if(audio&&!(rms(audio)>=.0005))audio=null;
     if(!audio||!audio.length){
       method='capture';
-      try{await unlock;cap=startCapture();audio=await captureMain(cap)}catch(e){stopCapture(cap);throw new Error('Не вдалося прочитати звук з цього файлу. Спробуй інше відео або імпортуй готовий .srt.')}
+      try{if(!ce)ce=makeCapEl(myURL);await ce.unlock;cap=startCapture(ce);audio=await captureMain(cap)}
+      catch(e){stopCapture(cap);throw userErr('Не вдалося прочитати звук з цього файлу. Спробуй інше відео або імпортуй готовий .srt.',(diag?diag+' · ':'')+'capture: '+e.message)}
     }
-    video.currentTime=0;
     const loud=audio.length?rms(audio):0;
-    if(!(loud>=.0005))throw new Error(`телефон віддав сайту тишу замість звуку (спосіб: ${method}, рівень ${loud.toFixed(5)}). Надішли цей текст розробнику.`);
+    if(!(loud>=.0005))throw userErr('Звук у відео не знайдено — схоже, там тиша.',`спосіб: ${method}, рівень ${loud.toFixed(5)}${diag?' · '+diag:''}`);
     diag=`спосіб: ${method}, рівень звуку ${loud.toFixed(3)}, ${(audio.length/16000).toFixed(1)} с`;
     raw=[];
     if(engine==='cloud'){
       stage('cloud');
-      raw=await groqRun(audio,lang,key,(i,n)=>{status(n>1?`Розпізнаю в хмарі: частина ${i+1} з ${n}…`:'Розпізнаю в хмарі…');prog(.1+.9*i/n)});
+      raw=await groqRun(audio,lang,gkey,(i,n)=>{status(n>1?`Розпізнаю в хмарі: частина ${i+1} з ${n}…`:'Розпізнаю в хмарі…');prog(.1+.9*i/n)});
     }else{
       if(device==='auto')device=(!IOS&&'gpu' in navigator)?'webgpu':'wasm';
       stage('model');status('Готую модель…');
@@ -836,82 +1132,199 @@ $('#asrBtn').onclick=async()=>{
       }
     }
     }
-    prog(1);snap();segs=regroup(raw,style.maxWords);save();renderList();
+    if(file!==myFile){status('Під час розпізнавання відкрито інше відео — результат відкинуто.');return}
+    prog(1);snap();segs=regroup(raw.sort((x,y)=>x.s-y.s),style.maxWords,style.maxChars);editSeg=null;save();touch(key);renderList();
     try{video.pause();video.currentTime=0}catch(_){}
     if(MOBILE&&segs.length)document.querySelector('.tabs').scrollIntoView({behavior:'smooth',block:'start'});
-    status(segs.length?`Готово: ${segs.length} субтитрів за ${Math.round((Date.now()-t0)/1000)} с. Натисни «▶ Переглянути», щоб побачити відео з субтитрами; текст можна виправити ${MOBILE?'нижче':'праворуч'}.`:`Мову не знайдено (${diag}${engine==='cloud'?`, Groq повернув: «${(lastGroq||'').slice(0,60)}»`:''}).`);
-  }catch(e){status('Помилка: '+e.message);prog(0)}
-  stopCapture(cap);try{localStorage.removeItem('subs:busy')}catch(_){}
-  if(MOBILE&&W){W.terminate();W=null;pend=null}
-  btn.disabled=false;$('#expBtn').disabled=false;
+    if(segs.length)status(`Готово: ${segs.length} субтитрів за ${Math.round((Date.now()-t0)/1000)} с. Натисни «▶ Переглянути», щоб побачити відео з субтитрами; текст можна виправити ${MOBILE?'нижче':'праворуч'}.`,diag);
+    else status('Мову у відео не знайдено. Перевір, чи правильно вибрано мову, або спробуй інше відео.',diag+(engine==='cloud'?` · Groq повернув: «${(lastGroq||'').slice(0,80)}»`:''));
+  }catch(e){
+    if(e.user)status(e.message,e.det||diag);
+    else status('Не вдалося розпізнати. Спробуй ще раз; якщо повториться — інше відео або «Імпорт .srt».',e.message+(diag?' · '+diag:''));
+    prog(0);
+  }finally{
+    stopCapture(cap);dropCapEl(ce);ls.del('subs:busy');
+    if(MOBILE&&W){W.terminate();W=null;pend=null}
+    setBusy(false);
+  }
 };
 
 /* ---------- export video with burned-in subtitles ---------- */
 /* A separate <video> is recorded, so the preview video is never routed through WebAudio
    (on iPhone that permanently breaks its playback). */
-let cancelExp=false,lastFile=null;
+let cancelExp=false,lastFile=null,fastConv=null,noFast=false;
+/* Fast export: WebCodecs decodes the video, draws subtitles on every frame and encodes H.264
+   faster than real time; the AAC sound is copied as is. Mediabunny (MP4 read/write) loads
+   only when it is needed. Falls back to real-time recording if the device can't do it. */
+const MB_URL='https://cdn.jsdelivr.net/npm/mediabunny@1.66.0/dist/bundles/mediabunny.min.mjs';
+const FAST_OK=typeof VideoEncoder==='function'&&typeof VideoDecoder==='function'&&typeof VideoFrame==='function';
+function outSize(){
+  let q=+$('#quality').value,note='';const vw=video.videoWidth,vh=video.videoHeight;
+  if(IOS&&q===0&&Math.min(vw,vh)>1080){q=1080;note=' Якість знижено до 1080p: 4K на айфоні зберігається нестабільно.'}
+  const sc=q?Math.min(1,q/Math.min(vw,vh)):1;
+  return {Wd:Math.round(vw*sc/2)*2,Hd:Math.round(vh*sc/2)*2,note};
+}
+/* Long videos: the finished file is written straight to the browser's private disk (OPFS)
+   through a tiny worker, so a 10–15 min 1080p video (~0.5–0.7 GB) never sits in memory. */
+const opfsSrc=`let h=null;self.onmessage=async e=>{const m=e.data;try{
+  if(m.t==='open'){const d=await navigator.storage.getDirectory();const fh=await d.getFileHandle(m.name,{create:true});h=await fh.createSyncAccessHandle();h.truncate(0)}
+  else if(m.t==='w'){let o=0;while(o<m.data.byteLength){const n=h.write(m.data.subarray(o),{at:m.pos+o});if(!n)throw new Error('disk full');o+=n}}
+  else if(m.t==='close'){if(h){h.flush();h.close();h=null}}
+  self.postMessage({id:m.id,ok:true})}catch(err){self.postMessage({id:m.id,ok:false,msg:String(err&&err.name||'')+': '+String(err&&err.message||err)})}};`;
+async function opfsClean(){try{const d=await navigator.storage.getDirectory();const old=[];for await(const n of d.keys())if(n.startsWith('subs-export-'))old.push(n);
+  for(const n of old){try{await d.removeEntry(n)}catch(_){}}}catch(_){}}
+async function opfsSink(){
+  if(!navigator.storage||!navigator.storage.getDirectory||typeof WritableStream!=='function')return null;
+  await opfsClean();
+  const name='subs-export-'+Date.now()+'.mp4',w=new Worker(URL.createObjectURL(new Blob([opfsSrc],{type:'text/javascript'})));
+  let n=0;const wait=new Map();
+  w.onmessage=e=>{const p=wait.get(e.data.id);if(!p)return;wait.delete(e.data.id);e.data.ok?p.res():p.rej(new Error(e.data.msg))};
+  w.onerror=e=>{wait.forEach(p=>p.rej(new Error(e.message||'OPFS worker')));wait.clear()};
+  const call=(m,tr)=>new Promise((res,rej)=>{const id=++n;wait.set(id,{res,rej});w.postMessage({...m,id},tr||[])});
+  try{await call({t:'open',name})}catch(e){w.terminate();return null}
+  return {
+    writable:new WritableStream({write:c=>{const d=c.data.slice();return call({t:'w',data:d,pos:c.position},[d.buffer])}}),
+    async finish(){await call({t:'close'});w.terminate();const d=await navigator.storage.getDirectory();return (await d.getFileHandle(name)).getFile()},
+    async abort(){try{await call({t:'close'})}catch(_){}w.terminate();try{const d=await navigator.storage.getDirectory();await d.removeEntry(name)}catch(_){}}
+  };
+}
+async function fastExport(Wd,Hd,bitrate,onp){
+  let mb;try{mb=await import(MB_URL)}catch(e){return {fallback:'бібліотека не завантажилась: '+e.message}}
+  const {Input,Output,Mp4OutputFormat,BufferTarget,StreamTarget,Conversion,BlobSource,ALL_FORMATS,Quality}=mb;
+  const input=new Input({source:new BlobSource(file),formats:ALL_FORMATS});
+  let sink=null,ok=false;
+  try{
+    const vt=await input.getPrimaryVideoTrack();if(!vt)return {fallback:'немає відеодоріжки'};
+    /* several sound tracks (spatial audio + stereo): keep one AAC track, like recognition does */
+    const ats=await input.getAudioTracks(),at=ats.find(t=>t.codec==='aac')||ats[0]||null;
+    sink=await opfsSink();
+    const output=sink?new Output({format:new Mp4OutputFormat({fastStart:false}),target:new StreamTarget(sink.writable,{chunked:true,chunkSize:8*2**20})})
+      :new Output({format:new Mp4OutputFormat({fastStart:'in-memory'}),target:new BufferTarget()});
+    const cv=document.createElement('canvas');cv.width=Wd;cv.height=Hd;const cx=cv.getContext('2d');
+    const conv=await Conversion.init({input,output,tracks:'all',
+      video:t=>t===vt?{width:Wd,height:Hd,fit:'fill',allowTransformationMetadata:false,codec:'avc',forceTranscode:true,
+        quality:new Quality({bitrate}),processedWidth:Wd,processedHeight:Hd,
+        process:s=>{s.draw(cx,0,0,Wd,Hd);drawSub(cx,Wd,Hd,s.timestamp);return cv}}:{discard:true},
+      audio:t=>t===at?{}:{discard:true}});
+    const lost=t=>{const d=conv.discardedTracks.find(x=>x.track===t);return d?d.reason:'?'};
+    if(!conv.isValid||!conv.utilizedTracks.includes(vt))return {fallback:'відео: '+lost(vt)};
+    if(at&&!conv.utilizedTracks.includes(at))return {fallback:'звук: '+lost(at)+' ('+at.codec+')'};
+    conv.onProgress=onp;fastConv=conv;
+    if(cancelExp)return {canceled:true};
+    await conv.execute();
+    const blob=sink?await sink.finish():new Blob([output.target.buffer],{type:'video/mp4'});ok=true;
+    return {blob,noAudio:!at,disk:!!sink};
+  }finally{fastConv=null;if(sink&&!ok)sink.abort();try{input.dispose&&input.dispose()}catch(_){}}
+}
+async function runFast(){
+  const {Wd,Hd,note}=outSize(),bitrate=Math.min(12e6,Math.round(Wd*Hd*30*.1)),t0=Date.now();
+  const wlP=(navigator.wakeLock&&document.visibilityState==='visible')?navigator.wakeLock.request('screen').catch(()=>null):Promise.resolve(null);
+  exporting=true;cancelExp=false;const btn=$('#expBtn');btn.textContent='Зупинити';refreshBtns();$('#shareBtn').hidden=true;lastFile=null;
+  status('Готую збереження…');prog(0);
+  let res=null,why='',wasHidden=false;const onVis=()=>{if(document.hidden)wasHidden=true};document.addEventListener('visibilitychange',onVis);
+  try{
+    await Promise.race([Promise.all(usedFonts().map(f=>document.fonts.load(f,'АаЇїҐґ'))),sleep(3000)]).catch(()=>{});
+    let last=-1;
+    res=await fastExport(Wd,Hd,bitrate,p=>{const pct=Math.round(p*100);if(pct!==last){last=pct;prog(p);status('Зберігаю відео: '+pct+'% — не виходь із браузера до кінця.')}});
+  }catch(e){if(!cancelExp)why=(e&&e.name?e.name+': ':'')+(e&&e.message||e)}
+  finally{document.removeEventListener('visibilitychange',onVis);exporting=false;btn.textContent='Зберегти відео з субтитрами';refreshBtns();wlP.then(l=>l&&l.release().catch(()=>{}))}
+  if(cancelExp||(res&&res.canceled)){status('Збереження зупинено.');prog(0);return}
+  if(res&&res.blob){prog(1);const sec=Math.max(1,Math.round((Date.now()-t0)/1000));
+    deliver([res.blob],'video/mp4','mp4',' Збережено за '+(sec<120?sec+' с':Math.round(sec/60)+' хв')+'.'+note,res.noAudio);return}
+  prog(0);
+  /* Safari went to the background and dropped the encoder: just try again, the fast way */
+  if(why&&wasHidden){status('Збереження перервалось, бо Safari пішов у фон. Натисни «Зберегти» ще раз і не виходь із браузера до кінця.',why);return}
+  if(/disk full|QuotaExceeded/i.test(why)){status('На телефоні не вистачає місця для готового відео. Звільни місце або вибери якість 720p.',why);return}
+  /* the slow path must start from a fresh tap (iPhone allows sound playback only inside a tap) */
+  noFast=true;
+  status('Швидкий спосіб на цьому пристрої не спрацював. Натисни «Зберегти» ще раз — відео запишеться в реальному часі'+(video.duration>300?' (довге відео так може не вміститися в пам’ять айфона — краще 720p)':'')+'.',why||(res&&res.fallback)||'');
+}
+function deliver(parts,type,ext,note,noAudio){
+  const name=base()+'-subtitles.'+ext;lastFile=new File(parts,name,{type});
+  const mb=(lastFile.size/1048576).toFixed(1);
+  if(noAudio&&!(probe&&probe.hasAudio===false))note+=' Увага: звук підключити не вдалося — файл може бути без звуку.';
+  if(probe&&probe.hdr)note+=' Відео зняте в HDR — кольори у збереженому файлі можуть трохи відрізнятися (у Камері можна вимкнути «HDR-відео»).';
+  if(navigator.canShare&&navigator.canShare({files:[lastFile]})&&(IOS||matchMedia('(pointer:coarse)').matches)){
+    $('#shareBtn').hidden=false;status('Готово ('+mb+' МБ)! Натисни «Зберегти у Фото», далі в меню вибери «Зберегти відео».'+note);
+  }else{dl(lastFile,name);status('Готово! Файл '+name+' ('+mb+' МБ) збережено в «Завантаження».'+note)}
+}
+const usedFonts=()=>{const s=new Set([style.weight+' 40px "'+style.font+'"']);segs.forEach(g=>(g.ws||[]).forEach(o=>{if(o&&(o.font||o.weight))s.add((o.weight||style.weight)+' 40px "'+(o.font||style.font)+'"')}));return[...s]};
 $('#expBtn').onclick=async()=>{
-  if(exporting){cancelExp=true;expVideo&&expVideo.pause();return}
-  if(!video.videoWidth||!video.src)return;
+  if(exporting){cancelExp=true;if(fastConv)fastConv.cancel().catch(()=>{});expVideo&&expVideo.pause();return}
+  if(!video.videoWidth||!videoURL||asrBusy)return;
+  if(!segs.length&&!arm('exp','Субтитрів ще немає — відео збережеться без них. Натисни «Зберегти» ще раз, якщо так і треба.'))return;
   video.pause();
+  if(FAST_OK&&!noFast){await runFast();return}
   const ev=document.createElement('video');
   ev.setAttribute('playsinline','');ev.setAttribute('webkit-playsinline','');ev.preload='auto';
   ev.style.cssText='position:absolute;inset:0;width:100%;height:100%;background:#000';
-  ev.src=video.src;$('#player').insertBefore(ev,view);
+  ev.src=videoURL;$('#player').insertBefore(ev,view);
   const first=ev.play(); /* inside the tap, so this video may play with sound */
+  /* keep the screen on: a locked screen stops the real-time recording */
+  const wlP=(navigator.wakeLock&&document.visibilityState==='visible')?navigator.wakeLock.request('screen').catch(()=>null):Promise.resolve(null);
   const actx=audioCtx();actx.resume().catch(()=>{});
   let node=null,dest=null;
-  try{node=actx.createMediaElementSource(ev);dest=actx.createMediaStreamDestination();node.connect(dest)}catch(e){node=dest=null}
-  const q=+$('#quality').value,vw=video.videoWidth,vh=video.videoHeight,sc=q?Math.min(1,q/Math.min(vw,vh)):1;
+  if(!probe||probe.hasAudio!==false){try{node=actx.createMediaElementSource(ev);dest=actx.createMediaStreamDestination();node.connect(dest)}catch(e){node=dest=null}}
+  let q=+$('#quality').value,note='';const vw=video.videoWidth,vh=video.videoHeight;
+  if(IOS&&q===0&&Math.min(vw,vh)>1080){q=1080;note=' Якість знижено до 1080p: запис 4K на айфоні нестабільний.'}
+  const sc=q?Math.min(1,q/Math.min(vw,vh)):1;
   const Wd=Math.round(vw*sc/2)*2,Hd=Math.round(vh*sc/2)*2,cv=document.createElement('canvas');cv.width=Wd;cv.height=Hd;const cx=cv.getContext('2d');
   const stream=cv.captureStream(30);if(dest)dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
-  const cleanup=()=>{expVideo=null;lastKey='';ev.onended=ev.onpause=null;try{node&&node.disconnect()}catch(_){}
-    try{ev.pause();ev.removeAttribute('src');ev.load()}catch(_){}ev.remove();stream.getTracks().forEach(t=>t.stop())};
+  let alive=true,raf=0;
+  const cleanup=()=>{alive=false;cancelAnimationFrame(raf);expVideo=null;lastKey='';ev.onended=ev.onpause=null;try{node&&node.disconnect()}catch(_){}
+    try{ev.pause();ev.removeAttribute('src');ev.load()}catch(_){}ev.remove();stream.getTracks().forEach(t=>t.stop());wlP.then(l=>l&&l.release().catch(()=>{}))};
   const mime=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
   if(!mime){cleanup();status('Цей браузер не вміє записувати відео. Онови iOS або спробуй Chrome на комп’ютері.');return}
-  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.min(16e6,Wd*Hd*30*.15)}),chunks=[];
+  /* TikTok re-encodes anyway: ~6 Mbit/s for 1080p keeps files ~45 MB/min instead of ~70 */
+  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.min(12e6,Math.round(Wd*Hd*30*.1))}),chunks=[];
   rec.ondataavailable=e=>e.data&&e.data.size&&chunks.push(e.data);
-  exporting=true;cancelExp=false;expVideo=ev;const btn=$('#expBtn');btn.textContent='Зупинити запис';$('#asrBtn').disabled=true;$('#shareBtn').hidden=true;lastFile=null;
-  let raf=0;
+  exporting=true;cancelExp=false;expVideo=ev;const btn=$('#expBtn');btn.textContent='Зупинити запис';refreshBtns();$('#shareBtn').hidden=true;lastFile=null;
   try{
-    try{await first}catch(e){if(e.name!=='AbortError')throw new Error('відео не запустилося ('+e.name+')')}
+    try{await first}catch(e){if(e.name!=='AbortError')throw userErr('Відео не запустилося для запису. Натисни «Зберегти» ще раз.',e.name)}
     ev.pause();await actx.resume();
+    await Promise.race([Promise.all(usedFonts().map(f=>document.fonts.load(f,'АаЇїҐґ'))),sleep(3000)]).catch(()=>{});
     if(ev.currentTime>0.05){ev.currentTime=0;await new Promise(r=>{ev.addEventListener('seeked',r,{once:true});setTimeout(r,2000)})}
-    const loop=()=>{if(ev.videoWidth){cx.drawImage(ev,0,0,Wd,Hd);drawSub(cx,Wd,Hd,ev.currentTime)}
-      const p=ev.duration?ev.currentTime/ev.duration:0;prog(p);status('Записую відео: '+Math.round(p*100)+'% — не перемикай вкладку і не блокуй екран, запис іде в реальному часі.');
+    let lastDraw=0,lastPct=-1;
+    const draw=t=>{if(ev.videoWidth){cx.drawImage(ev,0,0,Wd,Hd);drawSub(cx,Wd,Hd,t);lastDraw=performance.now()}};
+    /* draw exactly once per decoded video frame where the browser supports it */
+    const rvfc=typeof ev.requestVideoFrameCallback==='function';
+    if(rvfc){const cb=(_,md)=>{if(!alive)return;draw(md.mediaTime);ev.requestVideoFrameCallback(cb)};ev.requestVideoFrameCallback(cb)}
+    const loop=()=>{if(!alive)return;if(!rvfc||performance.now()-lastDraw>200)draw(ev.currentTime);
+      const p=ev.duration?ev.currentTime/ev.duration:0,pct=Math.round(p*100);
+      if(pct!==lastPct){lastPct=pct;prog(p);status('Записую відео: '+pct+'% — не перемикай вкладку і не блокуй екран, запис іде в реальному часі.')}
       raf=requestAnimationFrame(loop)};
-    loop();if(IOS)rec.start();else rec.start(1000);
+    draw(ev.currentTime);loop();if(IOS)rec.start();else rec.start(1000);
     await ev.play();
-    await new Promise((r,j)=>{ev.onended=r;ev.onpause=()=>{if(cancelExp||ev.ended)r();else j(new Error('відтворення перервалося (екран заблоковано або перемкнуто вкладку?)'))}});
-    cancelAnimationFrame(raf);
+    await new Promise((r,j)=>{ev.onended=r;ev.onpause=()=>{if(cancelExp||ev.ended)r();else j(userErr('Запис перервався: екран заблоковано або відкрито іншу програму. Спробуй ще раз і не виходь із Safari до кінця.'))}});
+    alive=false;cancelAnimationFrame(raf);
     const done=new Promise(r=>rec.onstop=r);rec.stop();await done;
-  }catch(e){cancelExp=true;cancelAnimationFrame(raf);status('Не вдалося записати: '+e.message+'. Спробуй ще раз.');try{rec.state!=='inactive'&&rec.stop()}catch(_){}}
+  }catch(e){cancelExp=true;alive=false;cancelAnimationFrame(raf);
+    if(e.user)status(e.message,e.det);else status('Не вдалося записати відео. Спробуй ще раз або вибери якість 720p.',e.message);
+    try{rec.state!=='inactive'&&rec.stop()}catch(_){}}
+  const failed=cancelExp&&/Не вдалося|перервався|не запустилося/.test(curSt[0]);
   cleanup();
-  exporting=false;btn.textContent='Зберегти відео з субтитрами';$('#asrBtn').disabled=false;
-  if(cancelExp){if(!/Не вдалося/.test($('#status').textContent))status('Запис зупинено.');prog(0);return}
+  exporting=false;btn.textContent='Зберегти відео з субтитрами';refreshBtns();
+  if(cancelExp){if(!failed)status('Запис зупинено.');prog(0);return}
   if(!chunks.length){status('Запис вийшов порожнім. Спробуй якість 720p.');prog(0);return}
-  const ext=mime.includes('mp4')?'mp4':'webm',name=base()+'-subtitles.'+ext;
-  lastFile=new File(chunks,name,{type:mime.split(';')[0]});
-  const mb=(lastFile.size/1048576).toFixed(1);
-  if(navigator.canShare&&navigator.canShare({files:[lastFile]})&&(IOS||matchMedia('(pointer:coarse)').matches)){
-    $('#shareBtn').hidden=false;status('Готово ('+mb+' МБ)! Натисни «Зберегти у Фото», далі в меню вибери «Зберегти відео».');
-  }else{dl(lastFile,name);status('Готово! Файл '+name+' ('+mb+' МБ) збережено в «Завантаження».')}
+  deliver(chunks.slice(),mime.split(';')[0],mime.includes('mp4')?'mp4':'webm',note,!dest);chunks.length=0;
 };
 $('#shareBtn').onclick=async()=>{
   if(!lastFile)return;
-  try{await navigator.share({files:[lastFile]});status('Готово! Якщо в меню вибрала «Зберегти відео», воно вже у «Фото».')}
+  try{await navigator.share({files:[lastFile]});status('Готово! Якщо в меню вибрано «Зберегти відео», воно вже у «Фото».')}
   catch(e){if(e.name==='AbortError')return;
-    status('Меню «Поділитися» не відкрилось ('+e.name+(e.message?': '+e.message:'')+'). Зберігаю у «Файли» → «Завантаження»; звідти відкрий відео → ⬆ → «Зберегти відео».');
+    status('Меню «Поділитися» не відкрилось. Зберігаю у «Файли» → «Завантаження»; звідти відкрий відео → ⬆ → «Зберегти відео».',e.name+(e.message?': '+e.message:''));
     dl(lastFile,lastFile.name)}
 };
 
 {const b=ls.get('subs:busy');if(b&&Date.now()-b.t<3600e3){
-  try{localStorage.removeItem('subs:busy')}catch(_){}
-  const where=b.stage==='audio'?'під час зчитування звуку':b.stage==='cloud'?'під час відправки в хмару':'коли модель працювала на телефоні';
-  status(`Минулого разу сторінка перезавантажилась ${where} — телефону забракло пам’яті. `+(b.stage==='audio'?'Спробуй коротше відео (до 1–2 хв) і закрий інші вкладки Safari.':'Вибери відео ще раз і розпізнавай через «Хмара Groq» — так телефон майже не навантажується.'));
+  ls.del('subs:busy');
+  const where=b.stage==='audio'?'під час зчитування звуку':b.stage==='cloud'?'під час відправки в хмару':'коли модель працювала на пристрої';
+  status(`Минулого разу сторінка перезавантажилась ${where} — пристрою забракло пам’яті. `+(b.stage==='audio'?'Спробуй коротше відео і закрий інші вкладки.':'Вибери відео ще раз і розпізнавай через «Хмара Groq» — так телефон майже не навантажується.'));
   if(b.engine!=='cloud'&&b.stage!=='audio'){engineSel.value='cloud';syncEngine()}
 }}
-renderList();
+/* a finished video kept on disk is only needed until the page is closed */
+setTimeout(()=>{if(navigator.storage&&navigator.storage.getDirectory)opfsClean()},3000);
+renderList();refreshBtns();
 }
 </script>
 </body>
